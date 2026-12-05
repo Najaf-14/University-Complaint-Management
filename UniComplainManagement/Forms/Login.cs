@@ -237,7 +237,7 @@ namespace UniComplainManagement.Forms
             }
 
             // 1. Check for Admin credentials (replace with a database Role check later)
-            if (userId.Equals("admin", StringComparison.OrdinalIgnoreCase) && password == "admin123")
+            if (userId.Equals("admin", StringComparison.OrdinalIgnoreCase) && password == "123")
             {
                 AdminDashboard adminForm = new AdminDashboard();
                 adminForm.FormClosed += (s, args) => this.Show(); // Returns to Login if Admin logs out

@@ -52,6 +52,66 @@
     <Compile Include="Forms\Admin\AdminDashboard.Designer.cs">
       <DependentUpon>AdminDashboard.cs</DependentUpon>
     </Compile>
+    <Compile Include="Forms\Admin\ComplaintDetailsAdmin.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Admin\ComplaintDetailsAdmin.Designer.cs">
+      <DependentUpon>ComplaintDetailsAdmin.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\Admin\AuditLogs.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Admin\AuditLogs.Designer.cs">
+      <DependentUpon>AuditLogs.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\Admin\Reports.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Admin\Reports.Designer.cs">
+      <DependentUpon>Reports.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\Admin\ManageStudents.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Admin\ManageStudents.Designer.cs">
+      <DependentUpon>ManageStudents.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\Admin\ManageDepartments.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Admin\ManageDepartments.Designer.cs">
+      <DependentUpon>ManageDepartments.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\Admin\AssignComplaints.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Admin\AssignComplaints.Designer.cs">
+      <DependentUpon>AssignComplaints.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\Admin\ManageFeedback.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Admin\ManageFeedback.Designer.cs">
+      <DependentUpon>ManageFeedback.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\Admin\ManageNotifications.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Admin\ManageNotifications.Designer.cs">
+      <DependentUpon>ManageNotifications.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\Admin\ManageStaff.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Admin\ManageStaff.Designer.cs">
+      <DependentUpon>ManageStaff.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\Admin\ManageComplaints.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Admin\ManageComplaints.Designer.cs">
+      <DependentUpon>ManageComplaints.cs</DependentUpon>
+    </Compile>
     <Compile Include="Forms\SignUp.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -120,6 +180,12 @@
     </Compile>
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <EmbeddedResource Include="Forms\Admin\AdminDashboard.resx">
+      <DependentUpon>AdminDashboard.cs</DependentUpon>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Forms\Admin\AssignComplaints.resx">
+      <DependentUpon>AssignComplaints.cs</DependentUpon>
+    </EmbeddedResource>
     <EmbeddedResource Include="Forms\SignUp.resx">
       <DependentUpon>SignUp.cs</DependentUpon>
     </EmbeddedResource>

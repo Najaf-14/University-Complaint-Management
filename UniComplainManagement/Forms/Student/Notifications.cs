@@ -1,5 +1,6 @@
-﻿
-using System;
+﻿using System;
+using System.Data;
+using System.Data.SqlClient;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -13,20 +14,40 @@ namespace UniComplainManagement.Forms.Student
         private Color gray = Color.FromArgb(100, 116, 139);
 
         private FlowLayoutPanel notificationPanel;
+        private string currentStudentId;
 
-        public Notifications()
+        public Notifications() : this("")
+        {
+        }
+
+        public Notifications(string studentId)
         {
             InitializeComponent();
+
+            currentStudentId = studentId;
+
             BuildForm();
+            LoadNotifications();
         }
 
         private void BuildForm()
         {
             this.Text = "Notifications";
             this.Size = new Size(1000, 700);
+            this.MinimumSize = new Size(760, 500);
+            this.FormBorderStyle = FormBorderStyle.Sizable;
+            this.MaximizeBox = true;
+            this.WindowState = FormWindowState.Maximized;
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = light;
             this.Font = new Font("Segoe UI", 10);
+
+            // Main panel (added first so Top header docks cleanly above it)
+            Panel main = new Panel();
+            main.Dock = DockStyle.Fill;
+            main.Padding = new Padding(25, 20, 25, 20);
+            main.BackColor = light;
+            this.Controls.Add(main);
 
             // Header
             Panel header = new Panel();
@@ -50,14 +71,6 @@ namespace UniComplainManagement.Forms.Student
             subtitle.AutoSize = true;
             header.Controls.Add(subtitle);
 
-            // Main panel
-            Panel main = new Panel();
-            main.Dock = DockStyle.Fill;
-            main.Padding = new Padding(25);
-            main.BackColor = light;
-            this.Controls.Add(main);
-            main.BringToFront();
-
             // Mark all as read button
             Button btnMarkAll = new Button();
             btnMarkAll.Text = "Mark All as Read";
@@ -68,97 +81,202 @@ namespace UniComplainManagement.Forms.Student
             btnMarkAll.FlatStyle = FlatStyle.Flat;
             btnMarkAll.FlatAppearance.BorderSize = 0;
             btnMarkAll.Cursor = Cursors.Hand;
+
+            btnMarkAll.Click += BtnMarkAll_Click;
+
             main.Controls.Add(btnMarkAll);
 
             // Notification list
             notificationPanel = new FlowLayoutPanel();
-            notificationPanel.Location = new Point(25, 75);
-            notificationPanel.Size = new Size(900, 440);
+            notificationPanel.Location = new Point(25, 72);
+            notificationPanel.Size = new Size(
+                main.ClientSize.Width - 50,
+                main.ClientSize.Height - 142
+            );
+
             notificationPanel.Anchor =
                 AnchorStyles.Top | AnchorStyles.Bottom |
                 AnchorStyles.Left | AnchorStyles.Right;
+
             notificationPanel.FlowDirection = FlowDirection.TopDown;
             notificationPanel.WrapContents = false;
             notificationPanel.AutoScroll = true;
             notificationPanel.BackColor = light;
+            notificationPanel.Resize += NotificationPanel_Resize;
+
             main.Controls.Add(notificationPanel);
-
-            // Sample notifications
-            AddNotification(
-                "Complaint Submitted",
-                "Your complaint CMP-001 has been submitted successfully.",
-                "20-Nov-2026",
-                false);
-
-            AddNotification(
-                "Complaint In Progress",
-                "Your complaint CMP-001 is now being reviewed.",
-                "21-Nov-2026",
-                false);
-
-            AddNotification(
-                "Complaint Resolved",
-                "Your complaint CMP-003 has been resolved.",
-                "22-Nov-2026",
-                true);
-
-            AddNotification(
-                "Complaint Assigned",
-                "Your complaint CMP-002 has been assigned to the Finance Department.",
-                "23-Nov-2026",
-                false);
-
-            // Mark all as read functionality
-            btnMarkAll.Click += (s, e) =>
-            {
-                foreach (Control control in notificationPanel.Controls)
-                {
-                    Panel card = control as Panel;
-
-                    if (card != null)
-                    {
-                        card.BackColor = Color.White;
-
-                        foreach (Control child in card.Controls)
-                        {
-                            if (child is Label && child.Name == "unread")
-                            {
-                                child.Text = "Read";
-                                child.ForeColor = gray;
-                            }
-                        }
-                    }
-                }
-
-                MessageBox.Show("All notifications marked as read.");
-            };
 
             // Back button
             Button btnBack = new Button();
             btnBack.Text = "Back to Dashboard";
             btnBack.Size = new Size(170, 40);
-            btnBack.Location = new Point(25, 535);
+            btnBack.Location = new Point(25, main.ClientSize.Height - 55);
+            btnBack.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             btnBack.BackColor = teal;
             btnBack.ForeColor = Color.White;
             btnBack.FlatStyle = FlatStyle.Flat;
             btnBack.FlatAppearance.BorderSize = 0;
             btnBack.Cursor = Cursors.Hand;
+
             btnBack.Click += (s, e) => this.Close();
+
             main.Controls.Add(btnBack);
         }
 
+        private void NotificationPanel_Resize(object sender, EventArgs e)
+        {
+            int cardWidth = Math.Max(400, notificationPanel.ClientSize.Width - 24);
+
+            foreach (Control ctrl in notificationPanel.Controls)
+            {
+                if (ctrl is Panel card)
+                {
+                    card.Width = cardWidth;
+                    PositionRightLabels(card);
+                }
+            }
+        }
+
+        private void PositionRightLabels(Panel card)
+        {
+            foreach (Control c in card.Controls)
+            {
+                if (c.Name == "lblDate")
+                {
+                    c.Location = new Point(Math.Max(200, card.Width - 130), 15);
+                }
+                else if (c.Name == "unread")
+                {
+                    c.Location = new Point(Math.Max(200, card.Width - 130), 48);
+                }
+            }
+        }
+
+        // Load notifications from database
+        private void LoadNotifications()
+        {
+            if (string.IsNullOrWhiteSpace(currentStudentId))
+            {
+                MessageBox.Show(
+                    "Student ID was not provided.",
+                    "Student Information",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                return;
+            }
+
+            try
+            {
+                string safeStudentId = currentStudentId.Replace("'", "''");
+
+                string query =
+                    "SELECT " +
+                    "n.NotificationID, " +
+                    "n.Title, " +
+                    "n.Message, " +
+                    "n.CreatedAt, " +
+                    "n.IsRead, " +
+                    "n.StudentID, " +
+                    "n.IsForAllStudents " +
+                    "FROM Notifications n " +
+                    "WHERE n.StudentID = (" +
+                        "SELECT StudentID FROM Students " +
+                        "WHERE RegistrationNumber = '" + safeStudentId + "'" +
+                    ") " +
+                    "OR n.IsForAllStudents = 1 " +
+                    "ORDER BY n.CreatedAt DESC";
+
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    using (SqlDataAdapter adapter = new SqlDataAdapter(query, con))
+                    {
+                        DataTable dt = new DataTable();
+
+                        adapter.Fill(dt);
+
+                        notificationPanel.Controls.Clear();
+
+                        if (dt.Rows.Count == 0)
+                        {
+                            Label lblEmpty = new Label();
+
+                            lblEmpty.Text = "You have no notifications yet.";
+                            lblEmpty.Font = new Font("Segoe UI", 12);
+                            lblEmpty.ForeColor = gray;
+                            lblEmpty.AutoSize = true;
+                            lblEmpty.Margin = new Padding(10, 20, 0, 0);
+
+                            notificationPanel.Controls.Add(lblEmpty);
+                            return;
+                        }
+
+                        foreach (DataRow row in dt.Rows)
+                        {
+                            int notificationId =
+                                Convert.ToInt32(row["NotificationID"]);
+
+                            string title = row["Title"].ToString();
+                            string message = row["Message"].ToString();
+
+                            string date =
+                                Convert.ToDateTime(row["CreatedAt"])
+                                .ToString("dd-MMM-yyyy");
+
+                            bool isRead = Convert.ToBoolean(row["IsRead"]);
+
+                            bool isGlobal =
+                                Convert.ToBoolean(row["IsForAllStudents"]);
+
+                            AddNotification(
+                                notificationId,
+                                title,
+                                message,
+                                date,
+                                isRead,
+                                isGlobal
+                            );
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load notifications.\n\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+            }
+        }
+
+        // Create notification card
         private void AddNotification(
+            int notificationId,
             string title,
             string message,
             string date,
-            bool isRead)
+            bool isRead,
+            bool isGlobal)
         {
+            int cardWidth = Math.Max(400, notificationPanel.ClientSize.Width - 24);
+
             Panel card = new Panel();
-            card.Size = new Size(850, 95);
+
+            card.Size = new Size(cardWidth, 95);
+
             card.BackColor = isRead
                 ? Color.White
                 : Color.FromArgb(232, 243, 250);
+
             card.Margin = new Padding(0, 0, 0, 12);
+
+            // Store notification information
+            card.Tag = notificationId;
 
             Label lblTitle = new Label();
             lblTitle.Text = title;
@@ -174,26 +292,88 @@ namespace UniComplainManagement.Forms.Student
             lblMessage.ForeColor = gray;
             lblMessage.Location = new Point(15, 42);
             lblMessage.AutoSize = true;
+            lblMessage.MaximumSize = new Size(650, 0);
             card.Controls.Add(lblMessage);
 
             Label lblDate = new Label();
+            lblDate.Name = "lblDate";
             lblDate.Text = date;
             lblDate.Font = new Font("Segoe UI", 8);
             lblDate.ForeColor = gray;
-            lblDate.Location = new Point(700, 15);
+            lblDate.Location = new Point(Math.Max(200, card.Width - 130), 15);
             lblDate.AutoSize = true;
             card.Controls.Add(lblDate);
 
             Label lblRead = new Label();
             lblRead.Name = "unread";
+
             lblRead.Text = isRead ? "Read" : "Unread";
+
             lblRead.Font = new Font("Segoe UI", 8, FontStyle.Bold);
+
             lblRead.ForeColor = isRead ? gray : teal;
-            lblRead.Location = new Point(700, 48);
+
+            lblRead.Location = new Point(Math.Max(200, card.Width - 130), 48);
             lblRead.AutoSize = true;
+
             card.Controls.Add(lblRead);
 
+            // Identify general notifications
+            if (isGlobal)
+            {
+                card.Tag = notificationId;
+            }
+
             notificationPanel.Controls.Add(card);
+        }
+
+        // Mark personal notifications as read
+        private void BtnMarkAll_Click(object sender, EventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(currentStudentId))
+                return;
+
+            try
+            {
+                string safeStudentId = currentStudentId.Replace("'", "''");
+
+                string query =
+                    "UPDATE Notifications " +
+                    "SET IsRead = 1 " +
+                    "WHERE StudentID = (" +
+                        "SELECT StudentID FROM Students " +
+                        "WHERE RegistrationNumber = '" + safeStudentId + "'" +
+                    ") " +
+                    "AND IsRead = 0";
+
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        cmd.ExecuteNonQuery();
+                    }
+                }
+
+                LoadNotifications();
+
+                MessageBox.Show(
+                    "Your personal notifications have been marked as read.",
+                    "Notifications",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information
+                );
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to update notifications.\n\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+            }
         }
     }
 }

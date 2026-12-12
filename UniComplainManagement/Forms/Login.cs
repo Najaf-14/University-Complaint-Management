@@ -1,9 +1,11 @@
-﻿using System;
+﻿
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Data.SqlClient;
 using UniComplainManagement.Forms.Admin;
 using UniComplainManagement.Forms.Student;
 
@@ -12,7 +14,12 @@ namespace UniComplainManagement.Forms
     public partial class Login : Form
     {
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
-        private static extern Int32 SendMessage(IntPtr hWnd, int msg, int wParam, [MarshalAs(UnmanagedType.LPWStr)] string lParam);
+        private static extern Int32 SendMessage(
+            IntPtr hWnd,
+            int msg,
+            int wParam,
+            [MarshalAs(UnmanagedType.LPWStr)] string lParam);
+
         private const int EM_SETCUEBANNER = 0x1501;
 
         private Image logo;
@@ -42,13 +49,17 @@ namespace UniComplainManagement.Forms
             this.MaximizeBox = false;
             this.DoubleBuffered = true;
 
-            string logoPath = Path.Combine(Application.StartupPath, "Assets", "Logo-removebg-preview.png");
+            string logoPath = Path.Combine(
+                Application.StartupPath,
+                "Assets",
+                "Logo-removebg-preview.png");
+
             if (File.Exists(logoPath))
             {
                 logo = Image.FromFile(logoPath);
             }
 
-            // Left Branding Area (Transparent over SplashScreen background & circles)
+            // Left Branding Area
             int leftCenterX = 205;
 
             PictureBox picLogo = new PictureBox();
@@ -56,6 +67,7 @@ namespace UniComplainManagement.Forms
             picLogo.Location = new Point(leftCenterX - 65, 115);
             picLogo.SizeMode = PictureBoxSizeMode.Zoom;
             picLogo.BackColor = Color.Transparent;
+
             if (logo != null)
             {
                 picLogo.Image = logo;
@@ -101,11 +113,18 @@ namespace UniComplainManagement.Forms
             cardPanel.Size = new Size(430, 440);
             cardPanel.Location = new Point(415, 55);
             cardPanel.BackColor = Color.White;
+
             cardPanel.Paint += (s, e) =>
             {
-                using (Pen borderPen = new Pen(Color.FromArgb(220, 230, 239), 1))
+                using (Pen borderPen = new Pen(
+                    Color.FromArgb(220, 230, 239), 1))
                 {
-                    e.Graphics.DrawRectangle(borderPen, 0, 0, cardPanel.Width - 1, cardPanel.Height - 1);
+                    e.Graphics.DrawRectangle(
+                        borderPen,
+                        0,
+                        0,
+                        cardPanel.Width - 1,
+                        cardPanel.Height - 1);
                 }
             };
 
@@ -119,7 +138,8 @@ namespace UniComplainManagement.Forms
             lblHeading.AutoSize = true;
 
             Label lblSubHeading = new Label();
-            lblSubHeading.Text = "Enter your credentials to access your dashboard";
+            lblSubHeading.Text =
+                "Enter your credentials to access your dashboard";
             lblSubHeading.Font = new Font("Segoe UI", 9);
             lblSubHeading.ForeColor = Color.FromArgb(100, 116, 139);
             lblSubHeading.Location = new Point(padX, 74);
@@ -160,9 +180,11 @@ namespace UniComplainManagement.Forms
             chkShowPassword.ForeColor = Color.FromArgb(100, 116, 139);
             chkShowPassword.Location = new Point(padX, 258);
             chkShowPassword.AutoSize = true;
+
             chkShowPassword.CheckedChanged += (s, e) =>
             {
-                txtPassword.UseSystemPasswordChar = !chkShowPassword.Checked;
+                txtPassword.UseSystemPasswordChar =
+                    !chkShowPassword.Checked;
             };
 
             // Login Button
@@ -186,10 +208,16 @@ namespace UniComplainManagement.Forms
             lnkSignUp.ActiveLinkColor = Color.FromArgb(13, 148, 136);
             lnkSignUp.Location = new Point(padX + 78, 365);
             lnkSignUp.AutoSize = true;
+
             lnkSignUp.Click += (s, e) =>
             {
                 SignUp signUpForm = new SignUp();
-                signUpForm.FormClosed += (sender2, args2) => this.Show();
+
+                signUpForm.FormClosed += (sender2, args2) =>
+                {
+                    this.Show();
+                };
+
                 signUpForm.Show();
                 this.Hide();
             };
@@ -210,63 +238,116 @@ namespace UniComplainManagement.Forms
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
+
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            // Decorative circles matching SplashScreen
-            using (SolidBrush brush = new SolidBrush(Color.FromArgb(225, 237, 248)))
+            using (SolidBrush brush = new SolidBrush(
+                Color.FromArgb(225, 237, 248)))
             {
                 g.FillEllipse(brush, -120, -150, 350, 350);
             }
 
-            using (SolidBrush brush = new SolidBrush(Color.FromArgb(222, 245, 241)))
+            using (SolidBrush brush = new SolidBrush(
+                Color.FromArgb(222, 245, 241)))
             {
                 g.FillEllipse(brush, 690, 390, 300, 300);
             }
         }
 
+        // Database Login
         private void BtnLogin_Click(object sender, EventArgs e)
         {
             string userId = txtStudentId.Text.Trim();
             string password = txtPassword.Text;
 
-            if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(password))
+            if (string.IsNullOrEmpty(userId) ||
+                string.IsNullOrEmpty(password))
             {
-                MessageBox.Show("Please enter both ID and Password.", "Login Required", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(
+                    "Please enter both ID and Password.",
+                    "Login Required",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+
                 return;
             }
 
-            // 1. Check for Admin credentials (replace with a database Role check later)
-            if (userId.Equals("admin", StringComparison.OrdinalIgnoreCase) && password == "123")
+            // Admin Login
+            if (userId.Equals(
+                "admin", StringComparison.OrdinalIgnoreCase)
+                && password == "123")
             {
                 AdminDashboard adminForm = new AdminDashboard();
-                adminForm.FormClosed += (s, args) => this.Show(); // Returns to Login if Admin logs out
+
+                adminForm.FormClosed += (s, args) => this.Show();
+
                 adminForm.Show();
                 this.Hide();
+
                 return;
             }
 
-            // 2. Otherwise verify Student credentials against your database
-            // TODO: Query database for Student ID & Password
-            bool isValidStudent = true; // Placeholder until database is connected
+            // Student Login
+            try
+            {
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
 
-            if (isValidStudent)
-            {
-                StudentDashboard studentForm = new StudentDashboard(userId);
-                studentForm.FormClosed += (s, args) => this.Show(); // Returns to Login if Student logs out
-                studentForm.Show();
-                this.Hide();
+                    string safeId = userId.Replace("'", "''");
+                    string safePassword = password.Replace("'", "''");
+
+                    string query =
+                        "SELECT COUNT(*) FROM Students "
+                        + "WHERE RegistrationNumber = '"
+                        + safeId
+                        + "' AND PasswordHash = '"
+                        + safePassword + "'";
+
+                    SqlCommand cmd = new SqlCommand(query, con);
+
+                    int result = Convert.ToInt32(cmd.ExecuteScalar());
+
+                    if (result > 0)
+                    {
+                        StudentDashboard studentForm =
+                            new StudentDashboard(userId);
+
+                        studentForm.FormClosed += (s, args) =>
+                        {
+                            this.Show();
+                        };
+
+                        studentForm.Show();
+                        this.Hide();
+                    }
+                    else
+                    {
+                        MessageBox.Show(
+                            "Invalid Student ID or Password.",
+                            "Login Failed",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Error);
+                    }
+                }
             }
-            else
+            catch (Exception ex)
             {
-                MessageBox.Show("Invalid ID or Password.", "Login Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(
+                    "Login failed:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             logo?.Dispose();
+
             base.OnFormClosed(e);
+
             Application.Exit();
         }
     }

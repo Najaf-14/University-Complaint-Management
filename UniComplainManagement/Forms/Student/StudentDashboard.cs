@@ -395,7 +395,7 @@ namespace UniComplainManagement.Forms.Student
                         break;
 
                     case "My Complaints":
-                        OpenForm(new MyComplaints());
+                        OpenForm(new MyComplaints(currentStudentId));
                         break;
 
                     case "Feedback & Rating":
@@ -407,7 +407,7 @@ namespace UniComplainManagement.Forms.Student
                         break;
 
                     case "Notifications":
-                        OpenForm(new Notifications());
+                        OpenForm(new Notifications(currentStudentId));
                         break;
 
                     case "My Profile":

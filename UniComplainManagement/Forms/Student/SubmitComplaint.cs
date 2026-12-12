@@ -3,6 +3,7 @@ using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Data.SqlClient;
 
 namespace UniComplainManagement.Forms.Student
 {
@@ -289,6 +290,17 @@ namespace UniComplainManagement.Forms.Student
             string title = txtTitle.Text.Trim();
             string description = txtDescription.Text.Trim();
 
+            // Validate Student
+            if (string.IsNullOrEmpty(currentStudentId))
+            {
+                MessageBox.Show(
+                    "Student information is missing. Please login again.",
+                    "Student Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
             // Validate Title
             if (string.IsNullOrEmpty(title))
             {
@@ -330,19 +342,144 @@ namespace UniComplainManagement.Forms.Student
 
             string category = cmbCategory.SelectedItem.ToString();
             string priority = cmbPriority.SelectedItem.ToString();
+            string location = txtLocation.Text.Trim();
 
-            // TODO: Save complaint to database.
+            // Escape apostrophes for string concatenation
+            string safeStudentId = currentStudentId.Replace("'", "''");
+            string safeTitle = title.Replace("'", "''");
+            string safeCategory = category.Replace("'", "''");
+            string safePriority = priority.Replace("'", "''");
+            string safeDescription = description.Replace("'", "''");
+            string safeLocation = location.Replace("'", "''");
 
-            MessageBox.Show(
-                $"Complaint submitted successfully!\n\n" +
-                $"Title: {title}\n" +
-                $"Category: {category}\n" +
-                $"Priority: {priority}",
-                "Complaint Submitted",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+            SqlTransaction transaction = null;
 
-            this.Close();
+            try
+            {
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    transaction = con.BeginTransaction();
+
+                    // Get actual StudentID
+                    string studentQuery =
+                        "SELECT StudentID FROM Students "
+                        + "WHERE RegistrationNumber = '"
+                        + safeStudentId + "'";
+
+                    SqlCommand studentCmd =
+                        new SqlCommand(studentQuery, con, transaction);
+
+                    object studentResult = studentCmd.ExecuteScalar();
+
+                    if (studentResult == null)
+                    {
+                        transaction.Rollback();
+
+                        MessageBox.Show(
+                            "Student record not found. Please login again.",
+                            "Student Not Found",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+
+                        return;
+                    }
+
+                    int studentDbId = Convert.ToInt32(studentResult);
+
+                    // Generate Complaint Code
+                    string codeQuery =
+                        "SELECT ISNULL(MAX(ComplaintID), 0) + 1 "
+                        + "FROM Complaints WITH (UPDLOCK, HOLDLOCK)";
+
+                    SqlCommand codeCmd =
+                        new SqlCommand(codeQuery, con, transaction);
+
+                    int nextNumber =
+                        Convert.ToInt32(codeCmd.ExecuteScalar());
+
+                    string complaintCode =
+                        "CMP-" + nextNumber.ToString("D3");
+
+                    // Insert Complaint
+                    string locationValue = "NULL";
+
+                    if (!string.IsNullOrEmpty(location))
+                    {
+                        locationValue = "'" + safeLocation + "'";
+                    }
+
+                    string insertQuery =
+                        "INSERT INTO Complaints "
+                        + "(ComplaintCode, StudentID, Title, Category, "
+                        + "Priority, Location, Description, Status) "
+                        + "VALUES ('"
+                        + complaintCode + "', "
+                        + studentDbId + ", '"
+                        + safeTitle + "', '"
+                        + safeCategory + "', '"
+                        + safePriority + "', "
+                        + locationValue + ", '"
+                        + safeDescription + "', 'Pending'); "
+                        + "SELECT CAST(SCOPE_IDENTITY() AS INT);";
+
+                    SqlCommand insertCmd =
+                        new SqlCommand(insertQuery, con, transaction);
+
+                    int complaintDbId =
+                        Convert.ToInt32(insertCmd.ExecuteScalar());
+
+                    // Insert Complaint History
+                    string historyQuery =
+                        "INSERT INTO ComplaintHistory "
+                        + "(ComplaintID, Activity, Description, UpdatedBy) "
+                        + "VALUES ("
+                        + complaintDbId + ", "
+                        + "'Complaint Submitted', "
+                        + "'Complaint " + complaintCode
+                        + " was submitted successfully.', '"
+                        + safeStudentId + "')";
+
+                    SqlCommand historyCmd =
+                        new SqlCommand(historyQuery, con, transaction);
+
+                    historyCmd.ExecuteNonQuery();
+
+                    transaction.Commit();
+
+                    MessageBox.Show(
+                        "Complaint submitted successfully!\n\n"
+                        + "Complaint ID: " + complaintCode + "\n"
+                        + "Title: " + title + "\n"
+                        + "Category: " + category + "\n"
+                        + "Priority: " + priority,
+                        "Complaint Submitted",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+
+                    this.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                if (transaction != null)
+                {
+                    try
+                    {
+                        transaction.Rollback();
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                MessageBox.Show(
+                    "Complaint submission failed:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
 ﻿
 using System;
+using System.Data;
+using System.Data.SqlClient;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -24,6 +26,7 @@ namespace UniComplainManagement.Forms.Student
             currentStudentId = studentId;
 
             BuildForm();
+            LoadComplaints();
         }
 
         private void BuildForm()
@@ -34,6 +37,13 @@ namespace UniComplainManagement.Forms.Student
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = light;
             this.Font = new Font("Segoe UI", 10);
+
+            // Main panel
+            Panel main = new Panel();
+            main.Dock = DockStyle.Fill;
+            main.Padding = new Padding(25);
+            main.BackColor = light;
+            this.Controls.Add(main);
 
             // Header
             Panel header = new Panel();
@@ -57,14 +67,6 @@ namespace UniComplainManagement.Forms.Student
             subtitle.AutoSize = true;
             header.Controls.Add(subtitle);
 
-            // Main panel
-            Panel main = new Panel();
-            main.Dock = DockStyle.Fill;
-            main.Padding = new Padding(25);
-            main.BackColor = light;
-            this.Controls.Add(main);
-            main.BringToFront();
-
             // Student ID
             Label lblStudent = new Label();
             lblStudent.Text = "Student ID: " + currentStudentId;
@@ -86,22 +88,14 @@ namespace UniComplainManagement.Forms.Student
             cmbComplaint.Location = new Point(155, 60);
             cmbComplaint.Size = new Size(450, 30);
             cmbComplaint.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbComplaint.DisplayMember = "ComplaintDisplay";
+            cmbComplaint.ValueMember = "ComplaintID";
+            main.Controls.Add(cmbComplaint);
 
-            cmbComplaint.Items.AddRange(new object[]
-            {
-                "CMP-001 - Internet Issue",
-                "CMP-002 - Fee Correction",
-                "CMP-003 - ID Card Issue",
-                "CMP-004 - Library Issue"
-            });
-
-            cmbComplaint.SelectedIndex = 0;
             cmbComplaint.SelectedIndexChanged += (s, e) =>
             {
                 LoadHistory();
             };
-
-            main.Controls.Add(cmbComplaint);
 
             // History heading
             Label lblHistory = new Label();
@@ -129,6 +123,7 @@ namespace UniComplainManagement.Forms.Student
             dgvHistory.RowHeadersVisible = false;
             dgvHistory.SelectionMode =
                 DataGridViewSelectionMode.FullRowSelect;
+            dgvHistory.MultiSelect = false;
 
             dgvHistory.AutoSizeColumnsMode =
                 DataGridViewAutoSizeColumnsMode.Fill;
@@ -168,85 +163,153 @@ namespace UniComplainManagement.Forms.Student
             btnBack.Click += (s, e) => this.Close();
 
             main.Controls.Add(btnBack);
-
-            // Load initial history
-            LoadHistory();
         }
 
+        // Load complaints belonging to the logged-in student
+        private void LoadComplaints()
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(currentStudentId))
+                {
+                    MessageBox.Show("Student ID is missing.");
+                    return;
+                }
+
+                string safeStudentId =
+                    currentStudentId.Replace("'", "''");
+
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    string query =
+                        "SELECT ComplaintID, " +
+                        "ComplaintCode + ' - ' + Title AS ComplaintDisplay " +
+                        "FROM Complaints " +
+                        "WHERE StudentID = (" +
+                        "SELECT StudentID FROM Students " +
+                        "WHERE RegistrationNumber = '" + safeStudentId + "') " +
+                        "ORDER BY SubmittedAt DESC";
+
+                    SqlDataAdapter adapter = new SqlDataAdapter(query, con);
+
+                    DataTable dt = new DataTable();
+                    adapter.Fill(dt);
+
+                    cmbComplaint.DataSource = dt;
+
+                    if (dt.Rows.Count == 0)
+                    {
+                        MessageBox.Show(
+                            "You have not submitted any complaints yet.",
+                            "Complaint History",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information
+                        );
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Error loading complaints:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+            }
+        }
+
+        // Load activity history of the selected complaint
         private void LoadHistory()
         {
             dgvHistory.Rows.Clear();
 
-            string complaintId =
-                cmbComplaint.SelectedItem.ToString().Substring(0, 7);
+            if (cmbComplaint.SelectedValue == null)
+                return;
 
-            if (complaintId == "CMP-001")
+            try
             {
-                dgvHistory.Rows.Add(
-                    "20-Nov-2026 10:30 AM",
-                    "Complaint Submitted",
-                    "Internet issue complaint was submitted.",
-                    "Student");
+                int complaintDatabaseId =
+                    Convert.ToInt32(cmbComplaint.SelectedValue);
 
-                dgvHistory.Rows.Add(
-                    "21-Nov-2026 09:15 AM",
-                    "Complaint Assigned",
-                    "Assigned to IT Department.",
-                    "Admin");
+                string safeStudentId =
+                    currentStudentId.Replace("'", "''");
 
-                dgvHistory.Rows.Add(
-                    "22-Nov-2026 11:00 AM",
-                    "Status Changed",
-                    "Complaint is now In Progress.",
-                    "IT Staff");
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    string query =
+                        "SELECT h.UpdatedAt, h.Activity, " +
+                        "h.Description, h.UpdatedBy " +
+                        "FROM ComplaintHistory h " +
+                        "INNER JOIN Complaints c " +
+                        "ON h.ComplaintID = c.ComplaintID " +
+                        "WHERE c.ComplaintID = " + complaintDatabaseId + " " +
+                        "AND c.StudentID = (" +
+                        "SELECT StudentID FROM Students " +
+                        "WHERE RegistrationNumber = '" + safeStudentId + "') " +
+                        "ORDER BY h.UpdatedAt ASC";
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            string date = "";
+
+                            if (reader["UpdatedAt"] != DBNull.Value)
+                            {
+                                date = Convert.ToDateTime(
+                                    reader["UpdatedAt"]
+                                ).ToString("dd-MMM-yyyy hh:mm tt");
+                            }
+
+                            string activity =
+                                reader["Activity"] == DBNull.Value
+                                ? ""
+                                : reader["Activity"].ToString();
+
+                            string description =
+                                reader["Description"] == DBNull.Value
+                                ? ""
+                                : reader["Description"].ToString();
+
+                            string updatedBy =
+                                reader["UpdatedBy"] == DBNull.Value
+                                ? ""
+                                : reader["UpdatedBy"].ToString();
+
+                            dgvHistory.Rows.Add(
+                                date,
+                                activity,
+                                description,
+                                updatedBy
+                            );
+                        }
+                    }
+                }
+
+                if (dgvHistory.Rows.Count == 0)
+                {
+                    dgvHistory.Rows.Add(
+                        "",
+                        "No History",
+                        "No activity records found for this complaint.",
+                        ""
+                    );
+                }
             }
-            else if (complaintId == "CMP-002")
+            catch (Exception ex)
             {
-                dgvHistory.Rows.Add(
-                    "19-Nov-2026 09:00 AM",
-                    "Complaint Submitted",
-                    "Fee correction complaint was submitted.",
-                    "Student");
-
-                dgvHistory.Rows.Add(
-                    "20-Nov-2026 12:00 PM",
-                    "Complaint Assigned",
-                    "Assigned to Finance Department.",
-                    "Admin");
-            }
-            else if (complaintId == "CMP-003")
-            {
-                dgvHistory.Rows.Add(
-                    "18-Nov-2026 10:00 AM",
-                    "Complaint Submitted",
-                    "ID card issue complaint was submitted.",
-                    "Student");
-
-                dgvHistory.Rows.Add(
-                    "19-Nov-2026 02:00 PM",
-                    "Status Changed",
-                    "Complaint is now In Progress.",
-                    "Admin");
-
-                dgvHistory.Rows.Add(
-                    "21-Nov-2026 01:30 PM",
-                    "Complaint Resolved",
-                    "ID card issue has been resolved.",
-                    "Admin");
-            }
-            else if (complaintId == "CMP-004")
-            {
-                dgvHistory.Rows.Add(
-                    "17-Nov-2026 11:00 AM",
-                    "Complaint Submitted",
-                    "Library issue complaint was submitted.",
-                    "Student");
-
-                dgvHistory.Rows.Add(
-                    "18-Nov-2026 03:00 PM",
-                    "Complaint Assigned",
-                    "Assigned to Library Department.",
-                    "Admin");
+                MessageBox.Show(
+                    "Error loading complaint history:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
             }
         }
     }

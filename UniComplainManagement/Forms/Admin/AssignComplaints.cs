@@ -1,6 +1,8 @@
 ﻿
 using System;
 using System.Drawing;
+using System.Data;
+using System.Data.SqlClient;
 using System.Windows.Forms;
 
 namespace UniComplainManagement.Forms.Admin
@@ -20,22 +22,27 @@ namespace UniComplainManagement.Forms.Admin
         {
             InitializeComponent();
             BuildForm();
+            LoadDepartments();
             LoadComplaints();
+            LoadAssignments();
         }
 
         public AssignComplaints(string complaintId, string complaintTitle)
         {
             InitializeComponent();
             BuildForm();
+            LoadDepartments();
             LoadComplaints();
 
-            string selectedComplaint =
-                complaintId + " - " + complaintTitle;
+            // Select the complaint opened from Manage Complaints.
+            cmbComplaint.SelectedValue = complaintId;
 
-            if (cmbComplaint.Items.Contains(selectedComplaint))
-            {
-                cmbComplaint.SelectedItem = selectedComplaint;
-            }
+            LoadAssignments();
+        }
+
+        private string Safe(string value)
+        {
+            return value.Replace("'", "''");
         }
 
         private void BuildForm()
@@ -98,16 +105,6 @@ namespace UniComplainManagement.Forms.Admin
             cmbDepartment.Location = new Point(380, 100);
             cmbDepartment.Size = new Size(280, 32);
             cmbDepartment.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbDepartment.Items.AddRange(new object[]
-            {
-                "IT Department",
-                "Finance",
-                "Administration",
-                "Transport",
-                "Library",
-                "Hostel"
-            });
-            cmbDepartment.SelectedIndex = 0;
             assignmentPanel.Controls.Add(cmbDepartment);
 
             // Staff
@@ -117,16 +114,13 @@ namespace UniComplainManagement.Forms.Admin
             cmbStaff.Location = new Point(710, 100);
             cmbStaff.Size = new Size(320, 32);
             cmbStaff.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbStaff.Items.AddRange(new object[]
-            {
-                "Ahmed Khan - IT Officer",
-                "Sara Malik - Finance Officer",
-                "Usman Ali - Administrator",
-                "Ayesha Noor - Transport Officer",
-                "Hassan Raza - Support Staff"
-            });
-            cmbStaff.SelectedIndex = 0;
             assignmentPanel.Controls.Add(cmbStaff);
+
+            // Load staff whenever department changes
+            cmbDepartment.SelectedIndexChanged += (s, e) =>
+            {
+                LoadStaff();
+            };
 
             // Assign button
             Button btnAssign = CreateButton("Assign Complaint", teal);
@@ -144,7 +138,7 @@ namespace UniComplainManagement.Forms.Admin
             recordsTitle.AutoSize = true;
             this.Controls.Add(recordsTitle);
 
-            // Table
+            // Assignment table
             grid = new DataGridView();
             grid.Location = new Point(30, 405);
             grid.Size = new Size(1070, 230);
@@ -158,6 +152,7 @@ namespace UniComplainManagement.Forms.Admin
             grid.AutoSizeColumnsMode =
                 DataGridViewAutoSizeColumnsMode.Fill;
             grid.RowHeadersVisible = false;
+            grid.Font = new Font("Segoe UI", 9);
 
             grid.ColumnHeadersDefaultCellStyle.BackColor = navy;
             grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
@@ -200,93 +195,373 @@ namespace UniComplainManagement.Forms.Admin
             return btn;
         }
 
+        // Load complaints from database
         private void LoadComplaints()
         {
-            cmbComplaint.Items.AddRange(new object[]
+            try
             {
-                "CMP-001 - Internet Not Working",
-                "CMP-002 - Fee Correction",
-                "CMP-003 - Classroom Projector",
-                "CMP-004 - Transport Delay",
-                "CMP-005 - Library Internet Issue",
-                "CMP-006 - Hostel Water Problem"
-            });
+                string query =
+                    "SELECT ComplaintCode, Title, DepartmentID, " +
+                    "ComplaintCode + ' - ' + Title AS ComplaintDisplay " +
+                    "FROM Complaints " +
+                    "ORDER BY SubmittedAt DESC";
 
-            cmbComplaint.SelectedIndex = 0;
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
 
-            grid.Rows.Add(
-                "CMP-001",
-                "Internet Not Working",
-                "IT Department",
-                "Ahmed Khan",
-                "20-Nov-2026"
-            );
+                    SqlDataAdapter adapter =
+                        new SqlDataAdapter(query, con);
 
-            grid.Rows.Add(
-                "CMP-002",
-                "Fee Correction",
-                "Finance",
-                "Sara Malik",
-                "21-Nov-2026"
-            );
+                    DataTable dt = new DataTable();
+                    adapter.Fill(dt);
+
+                    cmbComplaint.DataSource = dt;
+                    cmbComplaint.DisplayMember = "ComplaintDisplay";
+                    cmbComplaint.ValueMember = "ComplaintCode";
+                }
+
+                // Update department when complaint selection changes
+                cmbComplaint.SelectedIndexChanged +=
+                    (s, e) => SetComplaintDepartment();
+
+                SetComplaintDepartment();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load complaints:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
-        private void AssignComplaint()
+        // Load departments from database
+        private void LoadDepartments()
         {
-            if (cmbComplaint.SelectedItem == null ||
-                cmbDepartment.SelectedItem == null ||
-                cmbStaff.SelectedItem == null)
+            try
             {
-                MessageBox.Show("Please select all assignment details.");
+                string query =
+                    "SELECT DepartmentID, DepartmentName " +
+                    "FROM Departments " +
+                    "WHERE Status = 'Active' " +
+                    "ORDER BY DepartmentName";
+
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    SqlDataAdapter adapter =
+                        new SqlDataAdapter(query, con);
+
+                    DataTable dt = new DataTable();
+                    adapter.Fill(dt);
+
+                    cmbDepartment.DataSource = null;
+                    cmbDepartment.DisplayMember = "DepartmentName";
+                    cmbDepartment.ValueMember = "DepartmentID";
+                    cmbDepartment.DataSource = dt;
+                }
+
+                // Important: load staff after departments are fully loaded.
+                LoadStaff();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load departments:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        // Load staff belonging to selected department
+        private void LoadStaff()
+        {
+            cmbStaff.DataSource = null;
+
+            if (cmbDepartment.SelectedValue == null ||
+                cmbDepartment.SelectedValue is DataRowView)
+            {
                 return;
             }
 
-            string complaint = cmbComplaint.SelectedItem.ToString();
-            string department = cmbDepartment.SelectedItem.ToString();
-            string staff = cmbStaff.SelectedItem.ToString();
-
-            string[] parts = complaint.Split('-');
-
-            string complaintId = parts[0].Trim();
-            string complaintTitle = complaint.Substring(
-                complaint.IndexOf('-') + 1
-            ).Trim();
-
-            string staffName = staff.Split('-')[0].Trim();
-
-            bool alreadyAssigned = false;
-
-            foreach (DataGridViewRow row in grid.Rows)
+            try
             {
-                if (row.Cells["ID"].Value.ToString() == complaintId)
-                {
-                    row.Cells["Department"].Value = department;
-                    row.Cells["Staff"].Value = staffName;
-                    row.Cells["Date"].Value =
-                        DateTime.Now.ToString("dd-MMM-yyyy");
+                int departmentId =
+                    Convert.ToInt32(cmbDepartment.SelectedValue);
 
-                    alreadyAssigned = true;
-                    break;
+                string query =
+                    "SELECT StaffID, " +
+                    "FullName + ' - ' + COALESCE(Role, 'Staff') AS StaffDisplay " +
+                    "FROM Staff " +
+                    "WHERE DepartmentID = " + departmentId + " " +
+                    "AND Status = 'Active' " +
+                    "ORDER BY FullName";
+
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    SqlDataAdapter adapter =
+                        new SqlDataAdapter(query, con);
+
+                    DataTable dt = new DataTable();
+                    adapter.Fill(dt);
+
+                    cmbStaff.DisplayMember = "StaffDisplay";
+                    cmbStaff.ValueMember = "StaffID";
+                    cmbStaff.DataSource = dt;
+                }
+
+                if (cmbStaff.Items.Count == 0)
+                {
+                    cmbStaff.Text = "";
+                    MessageBox.Show(
+                        "No active staff members found in this department.");
                 }
             }
-
-            if (!alreadyAssigned)
+            catch (Exception ex)
             {
-                grid.Rows.Add(
-                    complaintId,
-                    complaintTitle,
-                    department,
-                    staffName,
-                    DateTime.Now.ToString("dd-MMM-yyyy")
-                );
+                MessageBox.Show(
+                    "Unable to load staff:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        // Select the complaint's existing department, if available
+        private void SetComplaintDepartment()
+        {
+            if (cmbComplaint.SelectedItem == null)
+                return;
+
+            DataRowView selected =
+                cmbComplaint.SelectedItem as DataRowView;
+
+            if (selected == null)
+                return;
+
+            if (selected["DepartmentID"] != DBNull.Value)
+            {
+                int departmentId =
+                    Convert.ToInt32(selected["DepartmentID"]);
+
+                cmbDepartment.SelectedValue = departmentId;
+            }
+        }
+
+        // Load latest assignment for each complaint
+        private void LoadAssignments()
+        {
+            grid.Rows.Clear();
+
+            string query =
+                "WITH LatestAssignments AS (" +
+                "SELECT a.ComplaintID, a.StaffID, a.AssignedAt, " +
+                "ROW_NUMBER() OVER (" +
+                "PARTITION BY a.ComplaintID " +
+                "ORDER BY a.AssignedAt DESC, a.AssignmentID DESC) AS RowNum " +
+                "FROM Assignments a) " +
+
+                "SELECT c.ComplaintCode, c.Title, " +
+                "COALESCE(d.DepartmentName, 'Not Assigned') AS DepartmentName, " +
+                "s.FullName, " +
+                "CONVERT(VARCHAR(11), la.AssignedAt, 106) AS AssignmentDate " +
+
+                "FROM LatestAssignments la " +
+                "INNER JOIN Complaints c ON la.ComplaintID = c.ComplaintID " +
+                "INNER JOIN Staff s ON la.StaffID = s.StaffID " +
+                "LEFT JOIN Departments d ON c.DepartmentID = d.DepartmentID " +
+                "WHERE la.RowNum = 1 " +
+                "ORDER BY la.AssignedAt DESC";
+
+            try
+            {
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            grid.Rows.Add(
+                                reader["ComplaintCode"].ToString(),
+                                reader["Title"].ToString(),
+                                reader["DepartmentName"].ToString(),
+                                reader["FullName"].ToString(),
+                                reader["AssignmentDate"].ToString()
+                            );
+                        }
+                    }
+                }
+
+                grid.ClearSelection();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load assignment records:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        // Save complaint assignment
+        private void AssignComplaint()
+        {
+            if (cmbComplaint.SelectedValue == null ||
+                cmbDepartment.SelectedValue == null ||
+                cmbStaff.SelectedValue == null)
+            {
+                MessageBox.Show(
+                    "Please select a complaint, department, and active staff member.");
+
+                return;
             }
 
-            MessageBox.Show(
-                "Complaint assigned successfully!",
-                "Success",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information
-            );
+            string complaintCode =
+                cmbComplaint.SelectedValue.ToString();
+
+            int departmentId =
+                Convert.ToInt32(cmbDepartment.SelectedValue);
+
+            int staffId =
+                Convert.ToInt32(cmbStaff.SelectedValue);
+
+            string safeCode = complaintCode.Replace("'", "''");
+
+            try
+            {
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    using (SqlTransaction transaction = con.BeginTransaction())
+                    {
+                        try
+                        {
+                            // Check that selected staff belongs to department
+                            string checkStaffQuery =
+                                "SELECT COUNT(*) FROM Staff " +
+                                "WHERE StaffID = " + staffId +
+                                " AND DepartmentID = " + departmentId +
+                                " AND Status = 'Active'";
+
+                            using (SqlCommand checkStaff =
+                                new SqlCommand(checkStaffQuery, con, transaction))
+                            {
+                                int staffExists =
+                                    Convert.ToInt32(checkStaff.ExecuteScalar());
+
+                                if (staffExists == 0)
+                                {
+                                    throw new Exception(
+                                        "The selected staff member does not belong to this department or is inactive.");
+                                }
+                            }
+
+                            // Get numeric ComplaintID
+                            string complaintQuery =
+                                "SELECT ComplaintID FROM Complaints " +
+                                "WHERE ComplaintCode = '" + safeCode + "'";
+
+                            int complaintDatabaseId;
+
+                            using (SqlCommand complaintCommand =
+                                new SqlCommand(complaintQuery, con, transaction))
+                            {
+                                object result =
+                                    complaintCommand.ExecuteScalar();
+
+                                if (result == null)
+                                {
+                                    throw new Exception("Complaint not found.");
+                                }
+
+                                complaintDatabaseId =
+                                    Convert.ToInt32(result);
+                            }
+
+                            // Insert a new assignment record
+                            // Previous assignment records are preserved.
+                            string insertQuery =
+                                "INSERT INTO Assignments " +
+                                "(ComplaintID, StaffID, AssignedByAdminID, Notes) " +
+                                "VALUES (" +
+                                complaintDatabaseId + ", " +
+                                staffId + ", " +
+                                "NULL, " +
+                                "'Assigned by Admin')";
+
+                            using (SqlCommand insertCommand =
+                                new SqlCommand(insertQuery, con, transaction))
+                            {
+                                insertCommand.ExecuteNonQuery();
+                            }
+
+                            // Update complaint department
+                            string updateQuery =
+                                "UPDATE Complaints " +
+                                "SET DepartmentID = " + departmentId + ", " +
+                                "UpdatedAt = GETDATE() " +
+                                "WHERE ComplaintID = " + complaintDatabaseId;
+
+                            using (SqlCommand updateCommand =
+                                new SqlCommand(updateQuery, con, transaction))
+                            {
+                                updateCommand.ExecuteNonQuery();
+                            }
+
+                            // Add assignment activity to complaint history
+                            string historyQuery =
+                                "INSERT INTO ComplaintHistory " +
+                                "(ComplaintID, Activity, Description, UpdatedBy) " +
+                                "VALUES (" +
+                                complaintDatabaseId + ", " +
+                                "'Complaint Assigned', " +
+                                "'Complaint assigned to staff ID " + staffId + "', " +
+                                "'Admin')";
+
+                            using (SqlCommand historyCommand =
+                                new SqlCommand(historyQuery, con, transaction))
+                            {
+                                historyCommand.ExecuteNonQuery();
+                            }
+
+                            transaction.Commit();
+                        }
+                        catch
+                        {
+                            transaction.Rollback();
+                            throw;
+                        }
+                    }
+                }
+
+                MessageBox.Show(
+                    "Complaint assigned successfully!",
+                    "Success",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+
+                LoadAssignments();
+                LoadComplaints();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to assign complaint:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
     }
 }

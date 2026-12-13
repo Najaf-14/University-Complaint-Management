@@ -1,6 +1,7 @@
 ﻿
 using System;
 using System.Drawing;
+using System.Data.SqlClient;
 using System.Windows.Forms;
 
 namespace UniComplainManagement.Forms.Admin
@@ -21,6 +22,11 @@ namespace UniComplainManagement.Forms.Admin
             InitializeComponent();
             BuildForm();
             LoadComplaints();
+        }
+
+        private string Safe(string value)
+        {
+            return value.Replace("'", "''");
         }
 
         private void BuildForm()
@@ -117,7 +123,9 @@ namespace UniComplainManagement.Forms.Admin
             btnSearch.Click += (s, e) => ApplyFilters();
             filterPanel.Controls.Add(btnSearch);
 
-            Button btnReset = CreateButton("Reset", Color.FromArgb(100, 116, 139));
+            Button btnReset = CreateButton(
+                "Reset", Color.FromArgb(100, 116, 139));
+
             btnReset.Location = new Point(880, 38);
             btnReset.Size = new Size(100, 35);
             btnReset.Click += (s, e) => ResetFilters();
@@ -132,9 +140,11 @@ namespace UniComplainManagement.Forms.Admin
             grid.AllowUserToAddRows = false;
             grid.AllowUserToDeleteRows = false;
             grid.ReadOnly = true;
-            grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            grid.SelectionMode =
+                DataGridViewSelectionMode.FullRowSelect;
             grid.MultiSelect = false;
-            grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            grid.AutoSizeColumnsMode =
+                DataGridViewAutoSizeColumnsMode.Fill;
             grid.RowHeadersVisible = false;
             grid.Font = new Font("Segoe UI", 9);
 
@@ -145,8 +155,10 @@ namespace UniComplainManagement.Forms.Admin
             grid.ColumnHeadersHeight = 42;
             grid.EnableHeadersVisualStyles = false;
             grid.RowTemplate.Height = 38;
+
             grid.DefaultCellStyle.SelectionBackColor =
                 Color.FromArgb(215, 235, 245);
+
             grid.DefaultCellStyle.SelectionForeColor = Color.Black;
 
             grid.Columns.Add("ID", "Complaint ID");
@@ -159,21 +171,23 @@ namespace UniComplainManagement.Forms.Admin
 
             this.Controls.Add(grid);
 
-            // Action buttons
+            // View Details
             Button btnView = CreateButton("View Details", navy);
             btnView.Location = new Point(25, 640);
             btnView.Size = new Size(140, 40);
             btnView.Click += (s, e) => ViewComplaint();
             this.Controls.Add(btnView);
 
+            // Update Status
             Button btnUpdate = CreateButton("Update Status", teal);
             btnUpdate.Location = new Point(180, 640);
             btnUpdate.Size = new Size(150, 40);
             btnUpdate.Click += (s, e) => UpdateStatus();
             this.Controls.Add(btnUpdate);
 
-
-            Button btnAssign = CreateButton("Assign Complaint",
+            // Assign Complaint
+            Button btnAssign = CreateButton(
+                "Assign Complaint",
                 Color.FromArgb(100, 116, 139));
 
             btnAssign.Location = new Point(345, 640);
@@ -189,17 +203,23 @@ namespace UniComplainManagement.Forms.Admin
 
                 DataGridViewRow row = grid.SelectedRows[0];
 
-                string complaintId = row.Cells["ID"].Value.ToString();
-                string complaintTitle = row.Cells["Title"].Value.ToString();
+                string complaintId =
+                    row.Cells["ID"].Value.ToString();
 
-                AssignComplaints assignForm =
-                    new AssignComplaints(complaintId, complaintTitle);
+                string complaintTitle =
+                    row.Cells["Title"].Value.ToString();
 
-                assignForm.ShowDialog();
+                using (AssignComplaints assignForm =
+                    new AssignComplaints(complaintId, complaintTitle))
+                {
+                    assignForm.ShowDialog(this);
+                }
+
+                LoadComplaints();
+                ApplyFilters();
             };
 
             this.Controls.Add(btnAssign);
-
         }
 
         private Button CreateButton(string text, Color color)
@@ -215,35 +235,59 @@ namespace UniComplainManagement.Forms.Admin
             return btn;
         }
 
+        // Load complaints from database
         private void LoadComplaints()
         {
             grid.Rows.Clear();
 
-            grid.Rows.Add("CMP-001", "Ali Ahmed",
-                "Internet Not Working", "IT Department",
-                "High", "Pending", "20-Nov-2026");
+            string query =
+                "SELECT c.ComplaintCode, s.FullName, c.Title, " +
+                "COALESCE(cd.DepartmentName, sd.DepartmentName, 'Not Assigned') AS DepartmentName, " +
+                "c.Priority, c.Status, " +
+                "CONVERT(VARCHAR(11), c.SubmittedAt, 106) AS ComplaintDate " +
+                "FROM Complaints c " +
+                "INNER JOIN Students s ON c.StudentID = s.StudentID " +
+                "LEFT JOIN Departments cd ON c.DepartmentID = cd.DepartmentID " +
+                "LEFT JOIN Departments sd ON s.DepartmentID = sd.DepartmentID " +
+                "ORDER BY c.SubmittedAt DESC";
 
-            grid.Rows.Add("CMP-002", "Sara Khan",
-                "Fee Correction", "Finance",
-                "Medium", "In Progress", "19-Nov-2026");
+            try
+            {
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
 
-            grid.Rows.Add("CMP-003", "Usman Malik",
-                "Classroom Projector", "Administration",
-                "Low", "Resolved", "18-Nov-2026");
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            grid.Rows.Add(
+                                reader["ComplaintCode"].ToString(),
+                                reader["FullName"].ToString(),
+                                reader["Title"].ToString(),
+                                reader["DepartmentName"].ToString(),
+                                reader["Priority"].ToString(),
+                                reader["Status"].ToString(),
+                                reader["ComplaintDate"].ToString()
+                            );
+                        }
+                    }
+                }
 
-            grid.Rows.Add("CMP-004", "Ayesha Noor",
-                "Transport Delay", "Transport",
-                "Urgent", "Pending", "17-Nov-2026");
-
-            grid.Rows.Add("CMP-005", "Hassan Ali",
-                "Library Internet Issue", "Library",
-                "High", "Rejected", "16-Nov-2026");
-
-            grid.Rows.Add("CMP-006", "Fatima Noor",
-                "Hostel Water Problem", "Hostel",
-                "Urgent", "In Progress", "15-Nov-2026");
+                grid.ClearSelection();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load complaints:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
+        // Search and filter
         private void ApplyFilters()
         {
             string search = txtSearch.Text.Trim().ToLower();
@@ -272,6 +316,8 @@ namespace UniComplainManagement.Forms.Admin
                 row.Visible =
                     matchesSearch && matchesStatus && matchesPriority;
             }
+
+            grid.ClearSelection();
         }
 
         private void ResetFilters()
@@ -279,10 +325,11 @@ namespace UniComplainManagement.Forms.Admin
             txtSearch.Clear();
             cmbStatus.SelectedIndex = 0;
             cmbPriority.SelectedIndex = 0;
+
             ApplyFilters();
         }
 
-
+        // View complaint details
         private void ViewComplaint()
         {
             if (grid.SelectedRows.Count == 0)
@@ -293,20 +340,21 @@ namespace UniComplainManagement.Forms.Admin
 
             DataGridViewRow row = grid.SelectedRows[0];
 
-            ComplaintDetailsAdmin details = new ComplaintDetailsAdmin(
-                row.Cells["ID"].Value.ToString(),
-                row.Cells["Student"].Value.ToString(),
-                row.Cells["Title"].Value.ToString(),
-                row.Cells["Department"].Value.ToString(),
-                row.Cells["Priority"].Value.ToString(),
-                row.Cells["Status"].Value.ToString(),
-                row.Cells["Date"].Value.ToString()
-            );
+            ComplaintDetailsAdmin details =
+                new ComplaintDetailsAdmin(
+                    row.Cells["ID"].Value.ToString(),
+                    row.Cells["Student"].Value.ToString(),
+                    row.Cells["Title"].Value.ToString(),
+                    row.Cells["Department"].Value.ToString(),
+                    row.Cells["Priority"].Value.ToString(),
+                    row.Cells["Status"].Value.ToString(),
+                    row.Cells["Date"].Value.ToString()
+                );
 
-            details.ShowDialog();
+            details.ShowDialog(this);
         }
 
-
+        // Update complaint status in database
         private void UpdateStatus()
         {
             if (grid.SelectedRows.Count == 0)
@@ -317,7 +365,11 @@ namespace UniComplainManagement.Forms.Admin
 
             DataGridViewRow row = grid.SelectedRows[0];
 
-            string currentStatus = row.Cells["Status"].Value.ToString();
+            string complaintCode =
+                row.Cells["ID"].Value.ToString();
+
+            string currentStatus =
+                row.Cells["Status"].Value.ToString();
 
             using (Form dialog = new Form())
             {
@@ -338,10 +390,12 @@ namespace UniComplainManagement.Forms.Admin
                 statusBox.Location = new Point(25, 50);
                 statusBox.Size = new Size(280, 30);
                 statusBox.DropDownStyle = ComboBoxStyle.DropDownList;
+
                 statusBox.Items.AddRange(new object[]
                 {
                     "Pending", "In Progress", "Resolved", "Rejected"
                 });
+
                 statusBox.SelectedItem = currentStatus;
                 dialog.Controls.Add(statusBox);
 
@@ -351,8 +405,9 @@ namespace UniComplainManagement.Forms.Admin
                 save.DialogResult = DialogResult.OK;
                 dialog.Controls.Add(save);
 
-                Button cancel = CreateButton("Cancel",
-                    Color.FromArgb(100, 116, 139));
+                Button cancel = CreateButton(
+                    "Cancel", Color.FromArgb(100, 116, 139));
+
                 cancel.Location = new Point(160, 95);
                 cancel.Size = new Size(120, 35);
                 cancel.DialogResult = DialogResult.Cancel;
@@ -363,20 +418,108 @@ namespace UniComplainManagement.Forms.Admin
 
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
-                    if (statusBox.SelectedItem != null)
+                    if (statusBox.SelectedItem == null)
                     {
-                        row.Cells["Status"].Value =
-                            statusBox.SelectedItem.ToString();
+                        MessageBox.Show("Please select a status.");
+                        return;
+                    }
 
-                        MessageBox.Show(
-                            "Complaint status updated successfully.",
-                            "Success",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Information);
+                    string newStatus = statusBox.SelectedItem.ToString();
 
-                        ApplyFilters();
+                    if (newStatus == currentStatus)
+                    {
+                        MessageBox.Show("The complaint already has this status.");
+                        return;
+                    }
+
+                    SaveStatusUpdate(
+                        complaintCode,
+                        currentStatus,
+                        newStatus);
+                }
+            }
+        }
+
+        // Save status and history together
+        private void SaveStatusUpdate(
+            string complaintCode,
+            string oldStatus,
+            string newStatus)
+        {
+            string safeCode = Safe(complaintCode);
+            string safeOldStatus = Safe(oldStatus);
+            string safeNewStatus = Safe(newStatus);
+
+            string updateQuery =
+                "UPDATE Complaints " +
+                "SET Status = '" + safeNewStatus + "', " +
+                "UpdatedAt = GETDATE() " +
+                "WHERE ComplaintCode = '" + safeCode + "';";
+
+            string historyQuery =
+                "INSERT INTO ComplaintHistory " +
+                "(ComplaintID, Activity, Description, UpdatedBy) " +
+                "SELECT ComplaintID, " +
+                "'Status Updated', " +
+                "'Status changed from " + safeOldStatus +
+                " to " + safeNewStatus + "', " +
+                "'Admin' " +
+                "FROM Complaints " +
+                "WHERE ComplaintCode = '" + safeCode + "';";
+
+            try
+            {
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    using (SqlTransaction transaction = con.BeginTransaction())
+                    {
+                        try
+                        {
+                            using (SqlCommand updateCommand =
+                                new SqlCommand(updateQuery, con, transaction))
+                            {
+                                int result = updateCommand.ExecuteNonQuery();
+
+                                if (result == 0)
+                                {
+                                    throw new Exception("Complaint was not found.");
+                                }
+                            }
+
+                            using (SqlCommand historyCommand =
+                                new SqlCommand(historyQuery, con, transaction))
+                            {
+                                historyCommand.ExecuteNonQuery();
+                            }
+
+                            transaction.Commit();
+                        }
+                        catch
+                        {
+                            transaction.Rollback();
+                            throw;
+                        }
                     }
                 }
+
+                MessageBox.Show(
+                    "Complaint status updated successfully.",
+                    "Success",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+
+                LoadComplaints();
+                ApplyFilters();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to update complaint status:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
         }
     }

@@ -1,6 +1,8 @@
 ﻿
 using System;
 using System.Drawing;
+using System.Data;
+using System.Data.SqlClient;
 using System.Windows.Forms;
 
 namespace UniComplainManagement.Forms.Admin
@@ -19,7 +21,13 @@ namespace UniComplainManagement.Forms.Admin
         {
             InitializeComponent();
             BuildForm();
+            LoadDepartments();
             LoadStaff();
+        }
+
+        private string Safe(string value)
+        {
+            return value.Replace("'", "''");
         }
 
         private void BuildForm()
@@ -79,19 +87,6 @@ namespace UniComplainManagement.Forms.Admin
             cmbDepartment.Location = new Point(410, 40);
             cmbDepartment.Size = new Size(220, 30);
             cmbDepartment.DropDownStyle = ComboBoxStyle.DropDownList;
-
-            cmbDepartment.Items.AddRange(new object[]
-            {
-                "All",
-                "Computer Science",
-                "Electrical Engineering",
-                "Software Engineering",
-                "Business Administration",
-                "Administration",
-                "Finance"
-            });
-
-            cmbDepartment.SelectedIndex = 0;
             filterPanel.Controls.Add(cmbDepartment);
 
             Button btnSearch = CreateButton("Search", teal);
@@ -117,11 +112,9 @@ namespace UniComplainManagement.Forms.Admin
             grid.AllowUserToAddRows = false;
             grid.AllowUserToDeleteRows = false;
             grid.ReadOnly = true;
-            grid.SelectionMode =
-                DataGridViewSelectionMode.FullRowSelect;
+            grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             grid.MultiSelect = false;
-            grid.AutoSizeColumnsMode =
-                DataGridViewAutoSizeColumnsMode.Fill;
+            grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             grid.RowHeadersVisible = false;
 
             grid.ColumnHeadersDefaultCellStyle.BackColor = navy;
@@ -187,30 +180,97 @@ namespace UniComplainManagement.Forms.Admin
             return btn;
         }
 
-        // Load sample staff
+        // Load departments from database
+        private void LoadDepartments()
+        {
+            try
+            {
+                cmbDepartment.Items.Clear();
+                cmbDepartment.Items.Add("All");
+
+                string query =
+                    "SELECT DepartmentName FROM Departments " +
+                    "WHERE Status = 'Active' " +
+                    "ORDER BY DepartmentName";
+
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            cmbDepartment.Items.Add(
+                                reader["DepartmentName"].ToString());
+                        }
+                    }
+                }
+
+                cmbDepartment.SelectedIndex = 0;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load departments:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        // Load staff from database
         private void LoadStaff()
         {
             grid.Rows.Clear();
 
-            grid.Rows.Add(
-                "STF-001", "Ahmed Khan", "ahmed@gmail.com",
-                "Computer Science", "IT Support", "03001234567", "Active");
+            string query =
+                "SELECT s.StaffCode, s.FullName, s.Email, " +
+                "COALESCE(d.DepartmentName, 'Not Assigned') AS DepartmentName, " +
+                "s.Role, s.Phone, s.Status " +
+                "FROM Staff s " +
+                "LEFT JOIN Departments d ON s.DepartmentID = d.DepartmentID " +
+                "ORDER BY s.StaffID DESC";
 
-            grid.Rows.Add(
-                "STF-002", "Fatima Ali", "fatima@gmail.com",
-                "Finance", "Finance Officer", "03011234567", "Active");
+            try
+            {
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
 
-            grid.Rows.Add(
-                "STF-003", "Usman Tariq", "usman@gmail.com",
-                "Electrical Engineering", "Technician", "03021234567", "Active");
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            grid.Rows.Add(
+                                reader["StaffCode"].ToString(),
+                                reader["FullName"].ToString(),
+                                reader["Email"].ToString(),
+                                reader["DepartmentName"].ToString(),
+                                reader["Role"] == DBNull.Value
+                                    ? ""
+                                    : reader["Role"].ToString(),
+                                reader["Phone"] == DBNull.Value
+                                    ? ""
+                                    : reader["Phone"].ToString(),
+                                reader["Status"].ToString()
+                            );
+                        }
+                    }
+                }
 
-            grid.Rows.Add(
-                "STF-004", "Sara Ahmed", "sara@gmail.com",
-                "Administration", "Administrator", "03031234567", "Active");
-
-            grid.Rows.Add(
-                "STF-005", "Hassan Malik", "hassan@gmail.com",
-                "Software Engineering", "Support Officer", "03041234567", "Inactive");
+                grid.ClearSelection();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load staff:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
         // Search and filter
@@ -221,30 +281,29 @@ namespace UniComplainManagement.Forms.Admin
 
             foreach (DataGridViewRow row in grid.Rows)
             {
-                string id =
-                    row.Cells["ID"].Value.ToString().ToLower();
-
-                string name =
-                    row.Cells["Name"].Value.ToString().ToLower();
-
-                string email =
-                    row.Cells["Email"].Value.ToString().ToLower();
+                string id = row.Cells["ID"].Value.ToString().ToLower();
+                string name = row.Cells["Name"].Value.ToString().ToLower();
+                string email = row.Cells["Email"].Value.ToString().ToLower();
 
                 string rowDepartment =
                     row.Cells["Department"].Value.ToString();
 
+                string role = row.Cells["Role"].Value.ToString().ToLower();
+
                 bool matchesSearch =
                     id.Contains(search) ||
                     name.Contains(search) ||
-                    email.Contains(search);
+                    email.Contains(search) ||
+                    role.Contains(search);
 
                 bool matchesDepartment =
                     department == "All" ||
                     rowDepartment == department;
 
-                row.Visible =
-                    matchesSearch && matchesDepartment;
+                row.Visible = matchesSearch && matchesDepartment;
             }
+
+            grid.ClearSelection();
         }
 
         // Reset filters
@@ -261,32 +320,81 @@ namespace UniComplainManagement.Forms.Admin
             using (Form dialog = CreateStaffDialog(
                 "Add Staff", "", "", "", "", "", "", "Active"))
             {
-                if (dialog.ShowDialog(this) == DialogResult.OK)
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                Panel panel = (Panel)dialog.Controls["contentPanel"];
+
+                string id = panel.Controls["txtID"].Text.Trim();
+                string name = panel.Controls["txtName"].Text.Trim();
+                string email = panel.Controls["txtEmail"].Text.Trim();
+                string password = panel.Controls["txtPassword"].Text.Trim();
+                string phone = panel.Controls["txtPhone"].Text.Trim();
+
+                ComboBox cmbDept =
+                    (ComboBox)panel.Controls["cmbDepartment"];
+
+                ComboBox cmbRole =
+                    (ComboBox)panel.Controls["cmbRole"];
+
+                ComboBox cmbStatus =
+                    (ComboBox)panel.Controls["cmbStatus"];
+
+                if (cmbDept.SelectedValue == null ||
+                    cmbDept.SelectedValue is DataRowView)
                 {
-                    Panel panel = (Panel)dialog.Controls["contentPanel"];
+                    MessageBox.Show("Please select a department.");
+                    return;
+                }
 
-                    string id = panel.Controls["txtID"].Text.Trim();
-                    string name = panel.Controls["txtName"].Text.Trim();
-                    string email = panel.Controls["txtEmail"].Text.Trim();
-                    string department = panel.Controls["cmbDepartment"].Text;
-                    string role = panel.Controls["cmbRole"].Text;
-                    string phone = panel.Controls["txtPhone"].Text.Trim();
-                    string status = panel.Controls["cmbStatus"].Text;
+                int departmentId =
+                    Convert.ToInt32(cmbDept.SelectedValue);
 
-                    foreach (DataGridViewRow row in grid.Rows)
+                string role = cmbRole.Text;
+                string status = cmbStatus.Text;
+
+                try
+                {
+                    string query =
+                        "INSERT INTO Staff " +
+                        "(StaffCode, FullName, Email, PasswordHash, " +
+                        "DepartmentID, Role, Phone, Status) " +
+                        "VALUES ('" +
+                        Safe(id) + "', '" +
+                        Safe(name) + "', '" +
+                        Safe(email) + "', '" +
+                        Safe(password) + "', " +
+                        departmentId + ", '" +
+                        Safe(role) + "', '" +
+                        Safe(phone) + "', '" +
+                        Safe(status) + "')";
+
+                    using (SqlConnection con = DBConnection.GetConnection())
                     {
-                        if (row.Cells["ID"].Value.ToString()
-                            .Equals(id, StringComparison.OrdinalIgnoreCase))
+                        con.Open();
+
+                        using (SqlCommand cmd = new SqlCommand(query, con))
                         {
-                            MessageBox.Show("This Staff ID already exists.");
-                            return;
+                            cmd.ExecuteNonQuery();
                         }
                     }
 
-                    grid.Rows.Add(
-                        id, name, email, department, role, phone, status);
+                    MessageBox.Show(
+                        "Staff member added successfully.",
+                        "Success",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
 
-                    MessageBox.Show("Staff member added successfully.");
+                    LoadStaff();
+                    ApplyFilters();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        "Unable to add staff:\n" + ex.Message,
+                        "Database Error",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
                 }
             }
         }
@@ -302,9 +410,11 @@ namespace UniComplainManagement.Forms.Admin
 
             DataGridViewRow row = grid.SelectedRows[0];
 
+            string originalId = row.Cells["ID"].Value.ToString();
+
             using (Form dialog = CreateStaffDialog(
                 "Edit Staff",
-                row.Cells["ID"].Value.ToString(),
+                originalId,
                 row.Cells["Name"].Value.ToString(),
                 row.Cells["Email"].Value.ToString(),
                 row.Cells["Department"].Value.ToString(),
@@ -312,25 +422,81 @@ namespace UniComplainManagement.Forms.Admin
                 row.Cells["Phone"].Value.ToString(),
                 row.Cells["Status"].Value.ToString()))
             {
-                if (dialog.ShowDialog(this) == DialogResult.OK)
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                Panel panel = (Panel)dialog.Controls["contentPanel"];
+
+                string name = panel.Controls["txtName"].Text.Trim();
+                string email = panel.Controls["txtEmail"].Text.Trim();
+                string phone = panel.Controls["txtPhone"].Text.Trim();
+
+                ComboBox cmbDept =
+                    (ComboBox)panel.Controls["cmbDepartment"];
+
+                ComboBox cmbRole =
+                    (ComboBox)panel.Controls["cmbRole"];
+
+                ComboBox cmbStatus =
+                    (ComboBox)panel.Controls["cmbStatus"];
+
+                if (cmbDept.SelectedValue == null ||
+                    cmbDept.SelectedValue is DataRowView)
                 {
-                    Panel panel = (Panel)dialog.Controls["contentPanel"];
+                    MessageBox.Show("Please select a department.");
+                    return;
+                }
 
-                    string name = panel.Controls["txtName"].Text.Trim();
-                    string email = panel.Controls["txtEmail"].Text.Trim();
-                    string department = panel.Controls["cmbDepartment"].Text;
-                    string role = panel.Controls["cmbRole"].Text;
-                    string phone = panel.Controls["txtPhone"].Text.Trim();
-                    string status = panel.Controls["cmbStatus"].Text;
+                int departmentId =
+                    Convert.ToInt32(cmbDept.SelectedValue);
 
-                    row.Cells["Name"].Value = name;
-                    row.Cells["Email"].Value = email;
-                    row.Cells["Department"].Value = department;
-                    row.Cells["Role"].Value = role;
-                    row.Cells["Phone"].Value = phone;
-                    row.Cells["Status"].Value = status;
+                string role = cmbRole.Text;
+                string status = cmbStatus.Text;
 
-                    MessageBox.Show("Staff information updated successfully.");
+                try
+                {
+                    string query =
+                        "UPDATE Staff SET " +
+                        "FullName = '" + Safe(name) + "', " +
+                        "Email = '" + Safe(email) + "', " +
+                        "DepartmentID = " + departmentId + ", " +
+                        "Role = '" + Safe(role) + "', " +
+                        "Phone = '" + Safe(phone) + "', " +
+                        "Status = '" + Safe(status) + "' " +
+                        "WHERE StaffCode = '" + Safe(originalId) + "'";
+
+                    using (SqlConnection con = DBConnection.GetConnection())
+                    {
+                        con.Open();
+
+                        using (SqlCommand cmd = new SqlCommand(query, con))
+                        {
+                            int affectedRows = cmd.ExecuteNonQuery();
+
+                            if (affectedRows == 0)
+                            {
+                                MessageBox.Show("Staff member was not found.");
+                                return;
+                            }
+                        }
+                    }
+
+                    MessageBox.Show(
+                        "Staff information updated successfully.",
+                        "Success",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+
+                    LoadStaff();
+                    ApplyFilters();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        "Unable to update staff:\n" + ex.Message,
+                        "Database Error",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
                 }
             }
         }
@@ -344,20 +510,63 @@ namespace UniComplainManagement.Forms.Admin
                 return;
             }
 
+            DataGridViewRow row = grid.SelectedRows[0];
+
+            string id = row.Cells["ID"].Value.ToString();
+
             DialogResult result = MessageBox.Show(
-                "Are you sure you want to delete this staff member?",
+                "Are you sure you want to delete this staff member?\n" + id,
                 "Confirm Delete",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning);
 
-            if (result == DialogResult.Yes)
+            if (result != DialogResult.Yes)
+                return;
+
+            try
             {
-                grid.Rows.RemoveAt(grid.SelectedRows[0].Index);
-                MessageBox.Show("Staff member deleted successfully.");
+                string query =
+                    "DELETE FROM Staff " +
+                    "WHERE StaffCode = '" + Safe(id) + "'";
+
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        int affectedRows = cmd.ExecuteNonQuery();
+
+                        if (affectedRows == 0)
+                        {
+                            MessageBox.Show("Staff member was not found.");
+                            return;
+                        }
+                    }
+                }
+
+                MessageBox.Show(
+                    "Staff member deleted successfully.",
+                    "Success",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+
+                LoadStaff();
+                ApplyFilters();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to delete staff.\n\n" +
+                    "This staff member may have existing complaint assignments.\n\n" +
+                    ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
         }
 
-        // Create scrollable Add/Edit dialog
+        // Create Add/Edit dialog
         private Form CreateStaffDialog(
             string heading,
             string id,
@@ -371,9 +580,9 @@ namespace UniComplainManagement.Forms.Admin
             Form dialog = new Form();
 
             dialog.Text = heading;
-            dialog.Size = new Size(430, 550);
-            dialog.MinimumSize = new Size(430, 550);
-            dialog.MaximumSize = new Size(430, 550);
+            dialog.Size = new Size(430, 650);
+            dialog.MinimumSize = new Size(430, 650);
+            dialog.MaximumSize = new Size(430, 650);
             dialog.StartPosition = FormStartPosition.CenterParent;
             dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
             dialog.MaximizeBox = false;
@@ -384,13 +593,13 @@ namespace UniComplainManagement.Forms.Admin
             contentPanel.Name = "contentPanel";
             contentPanel.Dock = DockStyle.Fill;
             contentPanel.AutoScroll = true;
-            contentPanel.AutoScrollMinSize = new Size(0, 650);
+            contentPanel.AutoScrollMinSize = new Size(0, 700);
             contentPanel.BackColor = Color.White;
 
             dialog.Controls.Add(contentPanel);
 
             // Staff ID
-            AddDialogLabel(contentPanel, "Staff ID", 25, 15);
+            AddDialogLabel(contentPanel, "Staff ID / Staff Code", 25, 15);
 
             TextBox txtID = AddTextBox(
                 contentPanel, "txtID", id, 25, 40);
@@ -398,45 +607,90 @@ namespace UniComplainManagement.Forms.Admin
             txtID.ReadOnly = heading == "Edit Staff";
 
             // Full Name
-            AddDialogLabel(contentPanel, "Full Name", 25, 90);
+            AddDialogLabel(contentPanel, "Full Name", 25, 85);
 
             AddTextBox(
-                contentPanel, "txtName", name, 25, 115);
+                contentPanel, "txtName", name, 25, 110);
 
             // Email
-            AddDialogLabel(contentPanel, "Email", 25, 165);
+            AddDialogLabel(contentPanel, "Email", 25, 155);
 
             AddTextBox(
-                contentPanel, "txtEmail", email, 25, 190);
+                contentPanel, "txtEmail", email, 25, 180);
+
+            // Password
+            AddDialogLabel(
+                contentPanel,
+                heading == "Add Staff" ? "Password" : "Password (unchanged)",
+                25, 225);
+
+            TextBox txtPassword = AddTextBox(
+                contentPanel, "txtPassword", "", 25, 250);
+
+            if (heading == "Edit Staff")
+            {
+                txtPassword.Enabled = false;
+                txtPassword.Text = "Not changed";
+            }
 
             // Department
-            AddDialogLabel(contentPanel, "Department", 25, 240);
+            AddDialogLabel(contentPanel, "Department", 25, 295);
 
-            ComboBox cmbDept = CreateComboBox(
-                "cmbDepartment", 25, 265);
+            ComboBox cmbDept = new ComboBox();
+            cmbDept.Name = "cmbDepartment";
+            cmbDept.Location = new Point(25, 320);
+            cmbDept.Size = new Size(350, 30);
+            cmbDept.DropDownStyle = ComboBoxStyle.DropDownList;
 
-            cmbDept.Items.AddRange(new object[]
+            try
             {
-                "Computer Science",
-                "Electrical Engineering",
-                "Software Engineering",
-                "Business Administration",
-                "Administration",
-                "Finance"
-            });
+                string query =
+                    "SELECT DepartmentID, DepartmentName " +
+                    "FROM Departments " +
+                    "WHERE Status = 'Active' " +
+                    "ORDER BY DepartmentName";
 
-            if (department != "")
-                cmbDept.SelectedItem = department;
-            else
-                cmbDept.SelectedIndex = 0;
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    SqlDataAdapter adapter =
+                        new SqlDataAdapter(query, con);
+
+                    DataTable dt = new DataTable();
+                    adapter.Fill(dt);
+
+                    cmbDept.DisplayMember = "DepartmentName";
+                    cmbDept.ValueMember = "DepartmentID";
+                    cmbDept.DataSource = dt;
+                }
+
+                if (department != "")
+                {
+                    foreach (DataRowView item in cmbDept.Items)
+                    {
+                        if (item["DepartmentName"].ToString() == department)
+                        {
+                            cmbDept.SelectedValue =
+                                Convert.ToInt32(item["DepartmentID"]);
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load departments:\n" + ex.Message);
+            }
 
             contentPanel.Controls.Add(cmbDept);
 
             // Role
-            AddDialogLabel(contentPanel, "Role", 25, 315);
+            AddDialogLabel(contentPanel, "Role", 25, 365);
 
             ComboBox cmbRole = CreateComboBox(
-                "cmbRole", 25, 340);
+                "cmbRole", 25, 390);
 
             cmbRole.Items.AddRange(new object[]
             {
@@ -445,8 +699,17 @@ namespace UniComplainManagement.Forms.Admin
                 "Technician",
                 "Administrator",
                 "Support Officer",
-                "Department Staff"
+                "Department Staff",
+                "IT Officer",
+                "Software Engineer",
+                "AI Officer",
+                "Electrical Engineer",
+                "Mathematics Lecturer",
+                "Admin Officer"
             });
+
+            if (role != "" && !cmbRole.Items.Contains(role))
+                cmbRole.Items.Add(role);
 
             if (role != "")
                 cmbRole.SelectedItem = role;
@@ -456,16 +719,16 @@ namespace UniComplainManagement.Forms.Admin
             contentPanel.Controls.Add(cmbRole);
 
             // Phone
-            AddDialogLabel(contentPanel, "Phone", 25, 390);
+            AddDialogLabel(contentPanel, "Phone", 25, 435);
 
             AddTextBox(
-                contentPanel, "txtPhone", phone, 25, 415);
+                contentPanel, "txtPhone", phone, 25, 460);
 
             // Status
-            AddDialogLabel(contentPanel, "Status", 25, 465);
+            AddDialogLabel(contentPanel, "Status", 25, 505);
 
             ComboBox cmbStatus = CreateComboBox(
-                "cmbStatus", 25, 490);
+                "cmbStatus", 25, 530);
 
             cmbStatus.Items.AddRange(new object[]
             {
@@ -482,7 +745,7 @@ namespace UniComplainManagement.Forms.Admin
 
             // Save button
             Button btnSave = CreateButton("Save", teal);
-            btnSave.Location = new Point(25, 550);
+            btnSave.Location = new Point(25, 580);
             btnSave.Size = new Size(150, 38);
 
             btnSave.Click += (s, e) =>
@@ -496,11 +759,19 @@ namespace UniComplainManagement.Forms.Admin
                 string staffEmail =
                     contentPanel.Controls["txtEmail"].Text.Trim();
 
+                string staffPassword =
+                    contentPanel.Controls["txtPassword"].Text.Trim();
+
                 string staffPhone =
                     contentPanel.Controls["txtPhone"].Text.Trim();
 
-                if (staffID == "" || staffName == "" ||
-                    staffEmail == "" || staffPhone == "")
+                if (staffID == "" ||
+                    staffName == "" ||
+                    staffEmail == "" ||
+                    staffPhone == "" ||
+                    cmbDept.SelectedValue == null ||
+                    cmbRole.SelectedIndex == -1 ||
+                    cmbStatus.SelectedIndex == -1)
                 {
                     MessageBox.Show(
                         "Please fill in all fields.",
@@ -508,6 +779,19 @@ namespace UniComplainManagement.Forms.Admin
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
 
+                    return;
+                }
+
+                if (!staffEmail.Contains("@") ||
+                    !staffEmail.Contains("."))
+                {
+                    MessageBox.Show("Please enter a valid email address.");
+                    return;
+                }
+
+                if (heading == "Add Staff" && staffPassword == "")
+                {
+                    MessageBox.Show("Please enter a password.");
                     return;
                 }
 
@@ -521,7 +805,7 @@ namespace UniComplainManagement.Forms.Admin
             Button btnCancel = CreateButton(
                 "Cancel", Color.FromArgb(100, 116, 139));
 
-            btnCancel.Location = new Point(195, 550);
+            btnCancel.Location = new Point(195, 580);
             btnCancel.Size = new Size(150, 38);
             btnCancel.DialogResult = DialogResult.Cancel;
 

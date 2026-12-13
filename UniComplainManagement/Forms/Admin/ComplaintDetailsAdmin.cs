@@ -1,23 +1,31 @@
 ﻿
 using System;
+using System.Data.SqlClient;
 using System.Drawing;
 using System.Windows.Forms;
+using UniComplainManagement;
 
 namespace UniComplainManagement.Forms.Admin
 {
     public partial class ComplaintDetailsAdmin : Form
     {
         private string complaintId;
-        private string student;
-        private string title;
-        private string department;
-        private string priority;
-        private string status;
-        private string date;
 
         private Color navy = Color.FromArgb(23, 59, 99);
         private Color teal = Color.FromArgb(13, 148, 136);
         private Color background = Color.FromArgb(244, 248, 252);
+        private Color gray = Color.FromArgb(100, 116, 139);
+
+        private Label lblComplaintId;
+        private Label lblStudent;
+        private Label lblStudentId;
+        private Label lblTitle;
+        private Label lblDepartment;
+        private Label lblPriority;
+        private Label lblStatus;
+        private Label lblDate;
+        private Label lblLocation;
+        private TextBox txtDescription;
 
         public ComplaintDetailsAdmin(
             string id,
@@ -31,23 +39,20 @@ namespace UniComplainManagement.Forms.Admin
             InitializeComponent();
 
             complaintId = id;
-            student = studentName;
-            title = complaintTitle;
-            department = complaintDepartment;
-            priority = complaintPriority;
-            status = complaintStatus;
-            date = complaintDate;
 
             BuildForm();
+            LoadComplaintDetails();
         }
 
         private void BuildForm()
         {
             this.Text = "Complaint Details";
-            this.Size = new Size(1050, 720);
+            this.Size = new Size(1050, 760);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = background;
             this.Font = new Font("Segoe UI", 10);
+            this.FormBorderStyle = FormBorderStyle.FixedSingle;
+            this.MaximizeBox = false;
 
             // Header
             Panel header = new Panel();
@@ -70,12 +75,11 @@ namespace UniComplainManagement.Forms.Admin
             btnBack.Click += (s, e) => this.Close();
             header.Controls.Add(btnBack);
 
-            // Main information panel
+            // Information panel
             Panel infoPanel = new Panel();
             infoPanel.Location = new Point(30, 105);
-            infoPanel.Size = new Size(960, 370);
+            infoPanel.Size = new Size(960, 390);
             infoPanel.BackColor = Color.White;
-            infoPanel.Padding = new Padding(20);
             this.Controls.Add(infoPanel);
 
             Label sectionTitle = new Label();
@@ -86,84 +90,183 @@ namespace UniComplainManagement.Forms.Admin
             sectionTitle.AutoSize = true;
             infoPanel.Controls.Add(sectionTitle);
 
-            AddInfo(infoPanel, "Complaint ID", complaintId, 30, 80);
-            AddInfo(infoPanel, "Student Name", student, 500, 80);
+            lblComplaintId = AddInfo(infoPanel, "Complaint ID", 30, 80);
+            lblStudent = AddInfo(infoPanel, "Student Name", 500, 80);
 
-            AddInfo(infoPanel, "Complaint Title", title, 30, 145);
-            AddInfo(infoPanel, "Department", department, 500, 145);
+            lblStudentId = AddInfo(infoPanel, "Student ID", 30, 145);
+            lblTitle = AddInfo(infoPanel, "Complaint Title", 500, 145);
 
-            AddInfo(infoPanel, "Priority", priority, 30, 210);
-            AddInfo(infoPanel, "Current Status", status, 500, 210);
+            lblDepartment = AddInfo(infoPanel, "Department", 30, 210);
+            lblPriority = AddInfo(infoPanel, "Priority", 500, 210);
 
-            AddInfo(infoPanel, "Submission Date", date, 30, 275);
-            AddInfo(infoPanel, "Student ID", "STU-001", 500, 275);
+            lblStatus = AddInfo(infoPanel, "Current Status", 30, 275);
+            lblDate = AddInfo(infoPanel, "Submission Date", 500, 275);
 
+            lblLocation = AddInfo(infoPanel, "Location", 30, 340);
 
             // Description panel
             Panel descriptionPanel = new Panel();
-            descriptionPanel.Location = new Point(30, 495);
-            descriptionPanel.Size = new Size(960, 105);
+            descriptionPanel.Location = new Point(30, 515);
+            descriptionPanel.Size = new Size(960, 165);
             descriptionPanel.BackColor = Color.White;
             this.Controls.Add(descriptionPanel);
 
             Label descriptionTitle = new Label();
             descriptionTitle.Text = "Complaint Description";
-            descriptionTitle.Font = new Font("Segoe UI", 12, FontStyle.Bold);
+            descriptionTitle.Font = new Font("Segoe UI", 13, FontStyle.Bold);
             descriptionTitle.ForeColor = navy;
-            descriptionTitle.Location = new Point(20, 12);
+            descriptionTitle.Location = new Point(20, 15);
             descriptionTitle.AutoSize = true;
             descriptionPanel.Controls.Add(descriptionTitle);
 
-            Label description = new Label();
-
-            description.Text = "The student has reported an issue regarding "
-                + title + ". The complaint has been submitted to the "
-                + department + " for review and necessary action.";
-
-            description.Font = new Font("Segoe UI", 10);
-            description.ForeColor = Color.FromArgb(71, 85, 105);
-            description.Location = new Point(20, 45);
-            description.Size = new Size(910, 45);
-            descriptionPanel.Controls.Add(description);
-
-            // Admin note
-            Panel notePanel = new Panel();
-            notePanel.Location = new Point(30, 615);
-            notePanel.Size = new Size(960, 50);
-            notePanel.BackColor = Color.White;
-            this.Controls.Add(notePanel);
-
-            Label note = new Label();
-            note.Text = "Note: This screen currently displays sample complaint information.";
-            note.ForeColor = Color.FromArgb(100, 116, 139);
-            note.Location = new Point(20, 15);
-            note.AutoSize = true;
-            notePanel.Controls.Add(note);
+            txtDescription = new TextBox();
+            txtDescription.Location = new Point(20, 50);
+            txtDescription.Size = new Size(910, 95);
+            txtDescription.Multiline = true;
+            txtDescription.ReadOnly = true;
+            txtDescription.ScrollBars = ScrollBars.Vertical;
+            txtDescription.BackColor = Color.FromArgb(248, 250, 252);
+            txtDescription.ForeColor = Color.FromArgb(71, 85, 105);
+            txtDescription.Font = new Font("Segoe UI", 10);
+            txtDescription.BorderStyle = BorderStyle.FixedSingle;
+            descriptionPanel.Controls.Add(txtDescription);
         }
 
-        private void AddInfo(
+        private Label AddInfo(
             Panel panel,
             string labelText,
-            string valueText,
             int x,
             int y)
         {
             Label label = new Label();
             label.Text = labelText;
             label.Font = new Font("Segoe UI", 9, FontStyle.Bold);
-            label.ForeColor = Color.FromArgb(100, 116, 139);
+            label.ForeColor = gray;
             label.Location = new Point(x, y);
             label.AutoSize = true;
             panel.Controls.Add(label);
 
             Label value = new Label();
-            value.Text = valueText;
+            value.Text = "Loading...";
             value.Font = new Font("Segoe UI", 11, FontStyle.Bold);
             value.ForeColor = navy;
             value.Location = new Point(x, y + 25);
-            value.Size = new Size(400, 30);
+            value.Size = new Size(410, 30);
             value.AutoEllipsis = true;
             panel.Controls.Add(value);
+
+            return value;
+        }
+
+        // Load actual complaint details from database
+        private void LoadComplaintDetails()
+        {
+            string query =
+                "SELECT " +
+                "c.ComplaintCode, " +
+                "s.FullName, " +
+                "s.RegistrationNumber, " +
+                "c.Title, " +
+                "COALESCE(d.DepartmentName, 'Not Assigned') AS DepartmentName, " +
+                "c.Priority, " +
+                "c.Status, " +
+                "c.SubmittedAt, " +
+                "c.Location, " +
+                "c.Description " +
+                "FROM Complaints c " +
+                "INNER JOIN Students s ON c.StudentID = s.StudentID " +
+                "LEFT JOIN Departments d ON c.DepartmentID = d.DepartmentID " +
+                "WHERE c.ComplaintCode = @ComplaintCode";
+
+            try
+            {
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        cmd.Parameters.AddWithValue(
+                            "@ComplaintCode", complaintId);
+
+                        using (SqlDataReader reader = cmd.ExecuteReader())
+                        {
+                            if (reader.Read())
+                            {
+                                lblComplaintId.Text =
+                                    reader["ComplaintCode"].ToString();
+
+                                lblStudent.Text =
+                                    reader["FullName"].ToString();
+
+                                lblStudentId.Text =
+                                    reader["RegistrationNumber"].ToString();
+
+                                lblTitle.Text =
+                                    reader["Title"].ToString();
+
+                                lblDepartment.Text =
+                                    reader["DepartmentName"].ToString();
+
+                                lblPriority.Text =
+                                    reader["Priority"].ToString();
+
+                                lblStatus.Text =
+                                    reader["Status"].ToString();
+
+                                lblDate.Text =
+                                    Convert.ToDateTime(
+                                        reader["SubmittedAt"])
+                                        .ToString("dd-MMM-yyyy hh:mm tt");
+
+                                lblLocation.Text =
+                                    reader["Location"] == DBNull.Value
+                                    ? "Not Provided"
+                                    : reader["Location"].ToString();
+
+                                txtDescription.Text =
+                                    reader["Description"].ToString();
+
+                                // Priority colors
+                                if (lblPriority.Text == "Urgent")
+                                    lblPriority.ForeColor = Color.Red;
+                                else if (lblPriority.Text == "High")
+                                    lblPriority.ForeColor = Color.DarkOrange;
+                                else
+                                    lblPriority.ForeColor = teal;
+
+                                // Status colors
+                                if (lblStatus.Text == "Resolved")
+                                    lblStatus.ForeColor = teal;
+                                else if (lblStatus.Text == "Rejected")
+                                    lblStatus.ForeColor = Color.Red;
+                                else
+                                    lblStatus.ForeColor = Color.DarkOrange;
+                            }
+                            else
+                            {
+                                MessageBox.Show(
+                                    "Complaint record was not found.",
+                                    "Not Found",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning);
+
+                                this.Close();
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load complaint details:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+
+                this.Close();
+            }
         }
 
         private Button CreateButton(string text, Color color)
@@ -176,6 +279,7 @@ namespace UniComplainManagement.Forms.Admin
             btn.FlatAppearance.BorderSize = 0;
             btn.Font = new Font("Segoe UI", 9, FontStyle.Bold);
             btn.Cursor = Cursors.Hand;
+
             return btn;
         }
     }

@@ -1,5 +1,6 @@
 ﻿
 using System;
+using System.Data.SqlClient;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -13,19 +14,33 @@ namespace UniComplainManagement.Forms.Admin
         private Color background = Color.FromArgb(244, 248, 252);
         private Color gray = Color.FromArgb(100, 116, 139);
 
+        // Dashboard Controls
+        private Label lblTotalComplaints;
+        private Label lblPending;
+        private Label lblInProgress;
+        private Label lblResolved;
+
+        private DataGridView grid;
+
         public AdminDashboard()
         {
             InitializeComponent();
+
             BuildDashboard();
+            LoadDashboardData();
         }
 
         private void OpenForm(Form form)
         {
-            form.FormClosed += (s, e) => this.Show();
+            form.FormClosed += (s, e) =>
+            {
+                this.Show();
+                LoadDashboardData();
+            };
+
             form.Show();
             this.Hide();
         }
-
 
         private void BuildDashboard()
         {
@@ -173,7 +188,8 @@ namespace UniComplainManagement.Forms.Admin
             content.Controls.Add(welcome);
 
             Label description = new Label();
-            description.Text = "Monitor complaints and manage university helpdesk operations.";
+            description.Text =
+                "Monitor complaints and manage university helpdesk operations.";
             description.Font = new Font("Segoe UI", 10);
             description.ForeColor = gray;
             description.Location = new Point(33, 68);
@@ -181,16 +197,20 @@ namespace UniComplainManagement.Forms.Admin
             content.Controls.Add(description);
 
             // Statistics Cards
-            AddStatCard(content, "Total Complaints", "125",
+            lblTotalComplaints = AddStatCard(
+                content, "Total Complaints", "0",
                 Color.FromArgb(35, 110, 180), 30);
 
-            AddStatCard(content, "Pending", "35",
+            lblPending = AddStatCard(
+                content, "Pending", "0",
                 Color.FromArgb(220, 155, 45), 250);
 
-            AddStatCard(content, "In Progress", "28",
+            lblInProgress = AddStatCard(
+                content, "In Progress", "0",
                 Color.FromArgb(115, 85, 180), 470);
 
-            AddStatCard(content, "Resolved", "62",
+            lblResolved = AddStatCard(
+                content, "Resolved", "0",
                 Color.FromArgb(45, 155, 100), 690);
 
             // Recent Complaints Heading
@@ -203,10 +223,13 @@ namespace UniComplainManagement.Forms.Admin
             content.Controls.Add(recentTitle);
 
             // Complaints Table
-            DataGridView grid = new DataGridView();
+            grid = new DataGridView();
 
             grid.Location = new Point(30, 330);
             grid.Size = new Size(900, 280);
+            grid.Anchor =
+                AnchorStyles.Top | AnchorStyles.Bottom |
+                AnchorStyles.Left | AnchorStyles.Right;
 
             grid.BackgroundColor = Color.White;
             grid.BorderStyle = BorderStyle.None;
@@ -214,6 +237,7 @@ namespace UniComplainManagement.Forms.Admin
             grid.AllowUserToAddRows = false;
             grid.AllowUserToDeleteRows = false;
             grid.RowHeadersVisible = false;
+            grid.MultiSelect = false;
 
             grid.AutoSizeColumnsMode =
                 DataGridViewAutoSizeColumnsMode.Fill;
@@ -249,34 +273,18 @@ namespace UniComplainManagement.Forms.Admin
             grid.Columns.Add("Priority", "Priority");
             grid.Columns.Add("Status", "Status");
 
-            // Sample Data
-            grid.Rows.Add(
-                "CMP-001", "Ali Ahmed", "Internet Not Working",
-                "IT Department", "High", "Pending");
-
-            grid.Rows.Add(
-                "CMP-002", "Sara Khan", "Fee Correction",
-                "Finance", "Medium", "In Progress");
-
-            grid.Rows.Add(
-                "CMP-003", "Usman Malik", "Classroom Projector",
-                "Administration", "Low", "Resolved");
-
-            grid.Rows.Add(
-                "CMP-004", "Ayesha Noor", "Transport Delay",
-                "Transport", "Urgent", "Pending");
-
             // Double Click Event
             grid.CellDoubleClick += (s, e) =>
             {
                 if (e.RowIndex >= 0)
                 {
                     string complaintId =
-                        grid.Rows[e.RowIndex].Cells["ID"].Value.ToString();
+                        grid.Rows[e.RowIndex]
+                        .Cells["ID"].Value.ToString();
 
                     MessageBox.Show(
                         "Selected Complaint: " + complaintId +
-                        "\nComplaint details will be available in the next module.",
+                        "\nOpen the Manage Complaints module to manage this complaint.",
                         "Complaint Selected",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information
@@ -294,6 +302,110 @@ namespace UniComplainManagement.Forms.Admin
 
                 grid.Width = rightEdge - 30;
             };
+        }
+
+        // Load Dashboard Statistics and Recent Complaints
+        private void LoadDashboardData()
+        {
+            try
+            {
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    // Load Statistics
+                    string statsQuery =
+                        "SELECT " +
+                        "COUNT(*) AS TotalComplaints, " +
+
+                        "SUM(CASE WHEN Status = 'Pending' " +
+                        "THEN 1 ELSE 0 END) AS Pending, " +
+
+                        "SUM(CASE WHEN Status = 'In Progress' " +
+                        "THEN 1 ELSE 0 END) AS InProgress, " +
+
+                        "SUM(CASE WHEN Status = 'Resolved' " +
+                        "THEN 1 ELSE 0 END) AS Resolved " +
+
+                        "FROM Complaints";
+
+                    using (SqlCommand cmd =
+                        new SqlCommand(statsQuery, con))
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        if (reader.Read())
+                        {
+                            lblTotalComplaints.Text =
+                                Convert.ToInt32(
+                                    reader["TotalComplaints"]).ToString();
+
+                            lblPending.Text =
+                                Convert.ToInt32(
+                                    reader["Pending"]).ToString();
+
+                            lblInProgress.Text =
+                                Convert.ToInt32(
+                                    reader["InProgress"]).ToString();
+
+                            lblResolved.Text =
+                                Convert.ToInt32(
+                                    reader["Resolved"]).ToString();
+                        }
+                    }
+
+                    // Load Recent Complaints
+                    string complaintsQuery =
+                        "SELECT TOP 10 " +
+                        "c.ComplaintCode, " +
+                        "s.FullName, " +
+                        "c.Title, " +
+                        "COALESCE(cd.DepartmentName, " +
+                        "sd.DepartmentName, 'Not Assigned') AS DepartmentName, " +
+                        "c.Priority, " +
+                        "c.Status " +
+
+                        "FROM Complaints c " +
+
+                        "INNER JOIN Students s " +
+                        "ON c.StudentID = s.StudentID " +
+
+                        "LEFT JOIN Departments cd " +
+                        "ON c.DepartmentID = cd.DepartmentID " +
+
+                        "LEFT JOIN Departments sd " +
+                        "ON s.DepartmentID = sd.DepartmentID " +
+
+                        "ORDER BY c.SubmittedAt DESC";
+
+                    grid.Rows.Clear();
+
+                    using (SqlCommand cmd =
+                        new SqlCommand(complaintsQuery, con))
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            grid.Rows.Add(
+                                reader["ComplaintCode"].ToString(),
+                                reader["FullName"].ToString(),
+                                reader["Title"].ToString(),
+                                reader["DepartmentName"].ToString(),
+                                reader["Priority"].ToString(),
+                                reader["Status"].ToString()
+                            );
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Error loading dashboard data:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+            }
         }
 
         // Sidebar Navigation
@@ -336,6 +448,7 @@ namespace UniComplainManagement.Forms.Admin
                 switch (text)
                 {
                     case "Dashboard":
+                        LoadDashboardData();
                         break;
 
                     case "Manage Complaints":
@@ -369,17 +482,9 @@ namespace UniComplainManagement.Forms.Admin
                     case "Reports & Analytics":
                         OpenForm(new Reports());
                         break;
-                    
+
                     case "Audit Logs":
                         OpenForm(new AuditLogs());
-                        break;
-
-                    default:
-                        MessageBox.Show(
-                            text + " module will be developed next.",
-                            "Information",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Information);
                         break;
                 }
             };
@@ -388,7 +493,7 @@ namespace UniComplainManagement.Forms.Admin
         }
 
         // Statistics Card
-        private void AddStatCard(
+        private Label AddStatCard(
             Panel parent, string title, string value,
             Color accent, int x)
         {
@@ -416,6 +521,8 @@ namespace UniComplainManagement.Forms.Admin
             card.Controls.Add(number);
 
             parent.Controls.Add(card);
+
+            return number;
         }
     }
 }

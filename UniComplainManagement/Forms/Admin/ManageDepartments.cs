@@ -1,7 +1,9 @@
 ﻿
 using System;
+using System.Data.SqlClient;
 using System.Drawing;
 using System.Windows.Forms;
+using UniComplainManagement;
 
 namespace UniComplainManagement.Forms.Admin
 {
@@ -21,6 +23,7 @@ namespace UniComplainManagement.Forms.Admin
             LoadDepartments();
         }
 
+        // Build Form
         private void BuildForm()
         {
             this.Text = "Manage Departments";
@@ -50,7 +53,7 @@ namespace UniComplainManagement.Forms.Admin
             btnBack.Click += (s, e) => this.Close();
             header.Controls.Add(btnBack);
 
-            // Search panel
+            // Search Panel
             Panel searchPanel = new Panel();
             searchPanel.Location = new Point(25, 100);
             searchPanel.Size = new Size(1135, 105);
@@ -82,8 +85,9 @@ namespace UniComplainManagement.Forms.Admin
             btnReset.Click += (s, e) => ResetSearch();
             searchPanel.Controls.Add(btnReset);
 
-            // Departments table
+            // Departments Grid
             grid = new DataGridView();
+
             grid.Location = new Point(25, 225);
             grid.Size = new Size(1135, 390);
             grid.BackgroundColor = Color.White;
@@ -146,7 +150,7 @@ namespace UniComplainManagement.Forms.Admin
             this.Controls.Add(btnDelete);
         }
 
-        // Button design
+        // Button Design
         private Button CreateButton(string text, Color color)
         {
             Button btn = new Button();
@@ -162,135 +166,169 @@ namespace UniComplainManagement.Forms.Admin
             return btn;
         }
 
-        // Load sample departments
+        // Escape apostrophes in SQL string values
+        private string Safe(string value)
+        {
+            return value.Replace("'", "''");
+        }
+
+        // Load Departments from Database
         private void LoadDepartments()
         {
             grid.Rows.Clear();
 
-            grid.Rows.Add(
-                "DEP-001",
-                "Computer Science",
-                "Dr. Ahmed Khan",
-                "cs@university.edu",
-                "0511234567",
-                "450",
-                "Active");
+            try
+            {
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
 
-            grid.Rows.Add(
-                "DEP-002",
-                "Software Engineering",
-                "Dr. Sara Ali",
-                "se@university.edu",
-                "0511234568",
-                "380",
-                "Active");
+                    string query = @"
+                        SELECT
+                            d.DepartmentID,
+                            d.DepartmentName,
+                            d.DepartmentHead,
+                            d.ContactEmail,
+                            d.ContactNumber,
+                            COUNT(s.StudentID) AS TotalStudents,
+                            d.Status
+                        FROM Departments d
+                        LEFT JOIN Students s
+                            ON d.DepartmentID = s.DepartmentID
+                        GROUP BY
+                            d.DepartmentID,
+                            d.DepartmentName,
+                            d.DepartmentHead,
+                            d.ContactEmail,
+                            d.ContactNumber,
+                            d.Status
+                        ORDER BY d.DepartmentID DESC";
 
-            grid.Rows.Add(
-                "DEP-003",
-                "Electrical Engineering",
-                "Dr. Usman Malik",
-                "ee@university.edu",
-                "0511234569",
-                "320",
-                "Active");
-
-            grid.Rows.Add(
-                "DEP-004",
-                "Business Administration",
-                "Dr. Fatima Noor",
-                "ba@university.edu",
-                "0511234570",
-                "290",
-                "Active");
-
-            grid.Rows.Add(
-                "DEP-005",
-                "Mathematics",
-                "Dr. Hassan Ali",
-                "math@university.edu",
-                "0511234571",
-                "180",
-                "Inactive");
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            grid.Rows.Add(
+                                reader["DepartmentID"].ToString(),
+                                reader["DepartmentName"].ToString(),
+                                reader["DepartmentHead"].ToString(),
+                                reader["ContactEmail"].ToString(),
+                                reader["ContactNumber"].ToString(),
+                                reader["TotalStudents"].ToString(),
+                                reader["Status"].ToString()
+                            );
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Error loading departments:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
-        // Search departments
+        // Search Departments
         private void ApplySearch()
         {
             string search = txtSearch.Text.Trim().ToLower();
 
             foreach (DataGridViewRow row in grid.Rows)
             {
-                string id =
-                    row.Cells["ID"].Value.ToString().ToLower();
-
-                string name =
-                    row.Cells["Name"].Value.ToString().ToLower();
-
-                string head =
-                    row.Cells["Head"].Value.ToString().ToLower();
+                string id = Convert.ToString(row.Cells["ID"].Value).ToLower();
+                string name = Convert.ToString(row.Cells["Name"].Value).ToLower();
+                string head = Convert.ToString(row.Cells["Head"].Value).ToLower();
+                string email = Convert.ToString(row.Cells["Email"].Value).ToLower();
 
                 bool matches =
                     id.Contains(search) ||
                     name.Contains(search) ||
-                    head.Contains(search);
+                    head.Contains(search) ||
+                    email.Contains(search);
 
                 row.Visible = matches;
             }
         }
 
-        // Reset search
+        // Reset Search
         private void ResetSearch()
         {
             txtSearch.Clear();
-            ApplySearch();
+
+            foreach (DataGridViewRow row in grid.Rows)
+            {
+                row.Visible = true;
+            }
         }
 
-        // Add department
-
+        // Add Department
         private void AddDepartment()
         {
             using (Form dialog = CreateDepartmentDialog(
-                "Add Department",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "Active"))
+                "Add Department", "", "", "", "", "Active"))
             {
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
                     Panel panel = (Panel)dialog.Controls["contentPanel"];
 
-                    string id = panel.Controls["txtID"].Text.Trim();
-                    string name = panel.Controls["txtName"].Text.Trim();
-                    string head = panel.Controls["txtHead"].Text.Trim();
-                    string email = panel.Controls["txtEmail"].Text.Trim();
-                    string phone = panel.Controls["txtPhone"].Text.Trim();
-                    string students = panel.Controls["txtStudents"].Text.Trim();
-                    string status = panel.Controls["cmbStatus"].Text;
+                    string name = Safe(panel.Controls["txtName"].Text.Trim());
+                    string head = Safe(panel.Controls["txtHead"].Text.Trim());
+                    string email = Safe(panel.Controls["txtEmail"].Text.Trim());
+                    string phone = Safe(panel.Controls["txtPhone"].Text.Trim());
+                    string status = Safe(panel.Controls["cmbStatus"].Text);
 
-                    foreach (DataGridViewRow row in grid.Rows)
+                    try
                     {
-                        if (row.Cells["ID"].Value.ToString()
-                            .Equals(id, StringComparison.OrdinalIgnoreCase))
+                        using (SqlConnection con = DBConnection.GetConnection())
                         {
-                            MessageBox.Show("This Department ID already exists.");
-                            return;
+                            con.Open();
+
+                            string query = @"
+                                INSERT INTO Departments
+                                (DepartmentName, DepartmentHead,
+                                 ContactEmail, ContactNumber, Status)
+                                VALUES
+                                ('" + name + "', '" + head + "', '" +
+                                email + "', '" + phone + "', '" + status + "')";
+
+                            using (SqlCommand cmd = new SqlCommand(query, con))
+                            {
+                                cmd.ExecuteNonQuery();
+                            }
+                        }
+
+                        MessageBox.Show("Department added successfully.");
+
+                        LoadDepartments();
+                        ResetSearch();
+                    }
+                    catch (SqlException ex)
+                    {
+                        if (ex.Number == 2601 || ex.Number == 2627)
+                        {
+                            MessageBox.Show(
+                                "This department name already exists.");
+                        }
+                        else
+                        {
+                            MessageBox.Show(
+                                "Database Error:\n" + ex.Message);
                         }
                     }
-
-                    grid.Rows.Add(
-                        id, name, head, email, phone, students, status);
-
-                    MessageBox.Show("Department added successfully.");
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(
+                            "Error adding department:\n" + ex.Message);
+                    }
                 }
             }
         }
 
-
-        // Edit department
+        // Edit Department
         private void EditDepartment()
         {
             if (grid.SelectedRows.Count == 0)
@@ -301,44 +339,80 @@ namespace UniComplainManagement.Forms.Admin
 
             DataGridViewRow row = grid.SelectedRows[0];
 
+            string id = row.Cells["ID"].Value.ToString();
+
             using (Form dialog = CreateDepartmentDialog(
                 "Edit Department",
-                row.Cells["ID"].Value.ToString(),
                 row.Cells["Name"].Value.ToString(),
                 row.Cells["Head"].Value.ToString(),
                 row.Cells["Email"].Value.ToString(),
                 row.Cells["Phone"].Value.ToString(),
-                row.Cells["Students"].Value.ToString(),
                 row.Cells["Status"].Value.ToString()))
             {
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
                     Panel panel = (Panel)dialog.Controls["contentPanel"];
 
-                    row.Cells["Name"].Value =
-                        panel.Controls["txtName"].Text.Trim();
+                    string name = Safe(panel.Controls["txtName"].Text.Trim());
+                    string head = Safe(panel.Controls["txtHead"].Text.Trim());
+                    string email = Safe(panel.Controls["txtEmail"].Text.Trim());
+                    string phone = Safe(panel.Controls["txtPhone"].Text.Trim());
+                    string status = Safe(panel.Controls["cmbStatus"].Text);
 
-                    row.Cells["Head"].Value =
-                        panel.Controls["txtHead"].Text.Trim();
+                    try
+                    {
+                        using (SqlConnection con = DBConnection.GetConnection())
+                        {
+                            con.Open();
 
-                    row.Cells["Email"].Value =
-                        panel.Controls["txtEmail"].Text.Trim();
+                            string query = @"
+                                UPDATE Departments
+                                SET
+                                    DepartmentName = '" + name + @"',
+                                    DepartmentHead = '" + head + @"',
+                                    ContactEmail = '" + email + @"',
+                                    ContactNumber = '" + phone + @"',
+                                    Status = '" + status + @"'
+                                WHERE DepartmentID = " + id;
 
-                    row.Cells["Phone"].Value =
-                        panel.Controls["txtPhone"].Text.Trim();
+                            using (SqlCommand cmd = new SqlCommand(query, con))
+                            {
+                                int result = cmd.ExecuteNonQuery();
 
-                    row.Cells["Students"].Value =
-                        panel.Controls["txtStudents"].Text.Trim();
+                                if (result > 0)
+                                {
+                                    MessageBox.Show(
+                                        "Department updated successfully.");
+                                }
+                            }
+                        }
 
-                    row.Cells["Status"].Value =
-                        panel.Controls["cmbStatus"].Text;
-
-                    MessageBox.Show("Department updated successfully.");
+                        LoadDepartments();
+                        ResetSearch();
+                    }
+                    catch (SqlException ex)
+                    {
+                        if (ex.Number == 2601 || ex.Number == 2627)
+                        {
+                            MessageBox.Show(
+                                "A department with this name already exists.");
+                        }
+                        else
+                        {
+                            MessageBox.Show(
+                                "Database Error:\n" + ex.Message);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(
+                            "Error updating department:\n" + ex.Message);
+                    }
                 }
             }
         }
 
-        // Delete department
+        // Delete Department
         private void DeleteDepartment()
         {
             if (grid.SelectedRows.Count == 0)
@@ -347,37 +421,78 @@ namespace UniComplainManagement.Forms.Admin
                 return;
             }
 
+            DataGridViewRow row = grid.SelectedRows[0];
+
+            string id = row.Cells["ID"].Value.ToString();
+            string name = row.Cells["Name"].Value.ToString();
+
             DialogResult result = MessageBox.Show(
-                "Are you sure you want to delete this department?",
+                "Are you sure you want to delete " + name + "?",
                 "Confirm Delete",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning);
 
-            if (result == DialogResult.Yes)
+            if (result != DialogResult.Yes)
+                return;
+
+            try
             {
-                grid.Rows.RemoveAt(grid.SelectedRows[0].Index);
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    string query =
+                        "DELETE FROM Departments WHERE DepartmentID = " + id;
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        cmd.ExecuteNonQuery();
+                    }
+                }
 
                 MessageBox.Show("Department deleted successfully.");
+
+                LoadDepartments();
+                ResetSearch();
+            }
+            catch (SqlException ex)
+            {
+                if (ex.Number == 547)
+                {
+                    MessageBox.Show(
+                        "This department cannot be deleted because students " +
+                        "or complaints are associated with it.\n\n" +
+                        "You can change its status to Inactive instead.",
+                        "Department In Use",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                }
+                else
+                {
+                    MessageBox.Show(
+                        "Database Error:\n" + ex.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Error deleting department:\n" + ex.Message);
             }
         }
 
-        // Create scrollable Add/Edit dialog
+        // Create Add/Edit Dialog
         private Form CreateDepartmentDialog(
             string heading,
-            string id,
             string name,
             string head,
             string email,
             string phone,
-            string students,
             string status)
         {
             Form dialog = new Form();
 
             dialog.Text = heading;
             dialog.Size = new Size(430, 550);
-            dialog.MinimumSize = new Size(430, 550);
-            dialog.MaximumSize = new Size(430, 550);
             dialog.StartPosition = FormStartPosition.CenterParent;
             dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
             dialog.MaximizeBox = false;
@@ -388,55 +503,33 @@ namespace UniComplainManagement.Forms.Admin
             contentPanel.Name = "contentPanel";
             contentPanel.Dock = DockStyle.Fill;
             contentPanel.AutoScroll = true;
-            contentPanel.AutoScrollMinSize = new Size(0, 650);
+            contentPanel.AutoScrollMinSize = new Size(0, 600);
             contentPanel.BackColor = Color.White;
 
             dialog.Controls.Add(contentPanel);
 
-            // Department ID
-            AddDialogLabel(contentPanel, "Department ID", 25, 15);
-
-            TextBox txtID = AddTextBox(
-                contentPanel, "txtID", id, 25, 40);
-
-            txtID.ReadOnly = heading == "Edit Department";
-
             // Department Name
-            AddDialogLabel(contentPanel, "Department Name", 25, 90);
-
-            AddTextBox(
-                contentPanel, "txtName", name, 25, 115);
+            AddDialogLabel(contentPanel, "Department Name", 25, 20);
+            AddTextBox(contentPanel, "txtName", name, 25, 45);
 
             // Department Head
-            AddDialogLabel(contentPanel, "Department Head", 25, 165);
-
-            AddTextBox(
-                contentPanel, "txtHead", head, 25, 190);
+            AddDialogLabel(contentPanel, "Department Head", 25, 100);
+            AddTextBox(contentPanel, "txtHead", head, 25, 125);
 
             // Email
-            AddDialogLabel(contentPanel, "Contact Email", 25, 240);
-
-            AddTextBox(
-                contentPanel, "txtEmail", email, 25, 265);
+            AddDialogLabel(contentPanel, "Contact Email", 25, 180);
+            AddTextBox(contentPanel, "txtEmail", email, 25, 205);
 
             // Phone
-            AddDialogLabel(contentPanel, "Contact Number", 25, 315);
-
-            AddTextBox(
-                contentPanel, "txtPhone", phone, 25, 340);
-
-            // Students
-            AddDialogLabel(contentPanel, "Total Students", 25, 390);
-
-            AddTextBox(
-                contentPanel, "txtStudents", students, 25, 415);
+            AddDialogLabel(contentPanel, "Contact Number", 25, 260);
+            AddTextBox(contentPanel, "txtPhone", phone, 25, 285);
 
             // Status
-            AddDialogLabel(contentPanel, "Status", 25, 465);
+            AddDialogLabel(contentPanel, "Status", 25, 340);
 
             ComboBox cmbStatus = new ComboBox();
             cmbStatus.Name = "cmbStatus";
-            cmbStatus.Location = new Point(25, 490);
+            cmbStatus.Location = new Point(25, 365);
             cmbStatus.Size = new Size(350, 30);
             cmbStatus.DropDownStyle = ComboBoxStyle.DropDownList;
 
@@ -447,21 +540,19 @@ namespace UniComplainManagement.Forms.Admin
             });
 
             cmbStatus.SelectedItem = status;
+
             if (cmbStatus.SelectedIndex < 0)
                 cmbStatus.SelectedIndex = 0;
 
             contentPanel.Controls.Add(cmbStatus);
 
-            // Save button
+            // Save Button
             Button btnSave = CreateButton("Save", teal);
-            btnSave.Location = new Point(25, 550);
+            btnSave.Location = new Point(25, 430);
             btnSave.Size = new Size(150, 38);
 
             btnSave.Click += (s, e) =>
             {
-                string departmentID =
-                    contentPanel.Controls["txtID"].Text.Trim();
-
                 string departmentName =
                     contentPanel.Controls["txtName"].Text.Trim();
 
@@ -474,32 +565,16 @@ namespace UniComplainManagement.Forms.Admin
                 string departmentPhone =
                     contentPanel.Controls["txtPhone"].Text.Trim();
 
-                string totalStudents =
-                    contentPanel.Controls["txtStudents"].Text.Trim();
-
-                int studentCount;
-
-                if (departmentID == "" ||
-                    departmentName == "" ||
+                if (departmentName == "" ||
                     departmentHead == "" ||
                     departmentEmail == "" ||
-                    departmentPhone == "" ||
-                    totalStudents == "")
+                    departmentPhone == "")
                 {
                     MessageBox.Show(
                         "Please fill in all fields.",
                         "Validation",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
-
-                    return;
-                }
-
-                if (!int.TryParse(totalStudents, out studentCount) ||
-                    studentCount < 0)
-                {
-                    MessageBox.Show(
-                        "Total students must be a valid non-negative number.");
 
                     return;
                 }
@@ -517,11 +592,11 @@ namespace UniComplainManagement.Forms.Admin
 
             contentPanel.Controls.Add(btnSave);
 
-            // Cancel button
+            // Cancel Button
             Button btnCancel = CreateButton(
                 "Cancel", Color.FromArgb(100, 116, 139));
 
-            btnCancel.Location = new Point(195, 550);
+            btnCancel.Location = new Point(195, 430);
             btnCancel.Size = new Size(150, 38);
             btnCancel.DialogResult = DialogResult.Cancel;
 
@@ -532,7 +607,7 @@ namespace UniComplainManagement.Forms.Admin
             return dialog;
         }
 
-        // Add label
+        // Add Dialog Label
         private void AddDialogLabel(
             Panel panel,
             string text,
@@ -550,7 +625,7 @@ namespace UniComplainManagement.Forms.Admin
             panel.Controls.Add(label);
         }
 
-        // Add textbox
+        // Add Dialog TextBox
         private TextBox AddTextBox(
             Panel panel,
             string name,

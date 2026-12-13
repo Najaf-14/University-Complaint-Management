@@ -1,7 +1,10 @@
 ﻿
 using System;
+using System.Data;
+using System.Data.SqlClient;
 using System.Drawing;
 using System.Windows.Forms;
+using UniComplainManagement;
 
 namespace UniComplainManagement.Forms.Admin
 {
@@ -51,7 +54,7 @@ namespace UniComplainManagement.Forms.Admin
             btnBack.Click += (s, e) => this.Close();
             header.Controls.Add(btnBack);
 
-            // Search and filter panel
+            // Search and Filter Panel
             Panel filterPanel = new Panel();
             filterPanel.Location = new Point(25, 100);
             filterPanel.Size = new Size(1135, 105);
@@ -106,24 +109,32 @@ namespace UniComplainManagement.Forms.Admin
             btnReset.Click += (s, e) => ResetFilters();
             filterPanel.Controls.Add(btnReset);
 
-            // Notifications table
+            // Notifications Grid
             grid = new DataGridView();
+
             grid.Location = new Point(25, 225);
             grid.Size = new Size(1135, 390);
+
             grid.BackgroundColor = Color.White;
             grid.BorderStyle = BorderStyle.None;
+
             grid.AllowUserToAddRows = false;
             grid.AllowUserToDeleteRows = false;
             grid.ReadOnly = true;
+
             grid.SelectionMode =
                 DataGridViewSelectionMode.FullRowSelect;
+
             grid.MultiSelect = false;
+
             grid.AutoSizeColumnsMode =
                 DataGridViewAutoSizeColumnsMode.Fill;
+
             grid.RowHeadersVisible = false;
 
             grid.ColumnHeadersDefaultCellStyle.BackColor = navy;
             grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
+
             grid.ColumnHeadersDefaultCellStyle.Font =
                 new Font("Segoe UI", 9, FontStyle.Bold);
 
@@ -145,21 +156,21 @@ namespace UniComplainManagement.Forms.Admin
 
             this.Controls.Add(grid);
 
-            // Send notification
+            // Send Notification
             Button btnSend = CreateButton("Send Notification", teal);
             btnSend.Location = new Point(25, 640);
             btnSend.Size = new Size(175, 40);
             btnSend.Click += (s, e) => SendNotification();
             this.Controls.Add(btnSend);
 
-            // View notification
+            // View Notification
             Button btnView = CreateButton("View Details", navy);
             btnView.Location = new Point(215, 640);
             btnView.Size = new Size(145, 40);
             btnView.Click += (s, e) => ViewNotification();
             this.Controls.Add(btnView);
 
-            // Delete notification
+            // Delete Notification
             Button btnDelete = CreateButton(
                 "Delete Notification", Color.FromArgb(153, 45, 55));
 
@@ -169,7 +180,7 @@ namespace UniComplainManagement.Forms.Admin
             this.Controls.Add(btnDelete);
         }
 
-        // Button design
+        // Button Design
         private Button CreateButton(string text, Color color)
         {
             Button btn = new Button();
@@ -185,53 +196,63 @@ namespace UniComplainManagement.Forms.Admin
             return btn;
         }
 
-        // Load sample notifications
+        // Load Notifications From Database
         private void LoadNotifications()
         {
             grid.Rows.Clear();
 
-            grid.Rows.Add(
-                "NOT-001",
-                "Complaint Status Updated",
-                "Your complaint CMP-001 is now In Progress.",
-                "Complaint Update",
-                "STU-001",
-                "20-Nov-2026");
+            try
+            {
+                string query =
+                    "SELECT n.NotificationID, n.Title, n.Message, " +
+                    "COALESCE(n.NotificationType, 'General Announcement') " +
+                    "AS NotificationType, " +
 
-            grid.Rows.Add(
-                "NOT-002",
-                "System Maintenance",
-                "The university portal will undergo scheduled maintenance.",
-                "Maintenance",
-                "All Students",
-                "21-Nov-2026");
+                    "CASE WHEN n.IsForAllStudents = 1 " +
+                    "THEN 'All Students' " +
+                    "ELSE COALESCE(s.RegistrationNumber, 'Unknown') " +
+                    "END AS Recipient, " +
 
-            grid.Rows.Add(
-                "NOT-003",
-                "Fee Submission Reminder",
-                "Please submit your semester fee before the deadline.",
-                "Important",
-                "All Students",
-                "22-Nov-2026");
+                    "CONVERT(VARCHAR(11), n.CreatedAt, 106) AS NotificationDate " +
 
-            grid.Rows.Add(
-                "NOT-004",
-                "Complaint Resolved",
-                "Your complaint CMP-003 has been resolved.",
-                "Complaint Update",
-                "STU-003",
-                "23-Nov-2026");
+                    "FROM Notifications n " +
+                    "LEFT JOIN Students s ON n.StudentID = s.StudentID " +
+                    "ORDER BY n.CreatedAt DESC";
 
-            grid.Rows.Add(
-                "NOT-005",
-                "Welcome Announcement",
-                "Welcome to the University Complaint Management System.",
-                "General Announcement",
-                "All Students",
-                "24-Nov-2026");
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            grid.Rows.Add(
+                                reader["NotificationID"].ToString(),
+                                reader["Title"].ToString(),
+                                reader["Message"].ToString(),
+                                reader["NotificationType"].ToString(),
+                                reader["Recipient"].ToString(),
+                                reader["NotificationDate"].ToString()
+                            );
+                        }
+                    }
+                }
+
+                ApplyFilters();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load notifications.\n\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
-        // Search and filter
+        // Search and Filter
         private void ApplyFilters()
         {
             string search = txtSearch.Text.Trim().ToLower();
@@ -239,20 +260,20 @@ namespace UniComplainManagement.Forms.Admin
 
             foreach (DataGridViewRow row in grid.Rows)
             {
-                string id =
-                    row.Cells["ID"].Value.ToString().ToLower();
+                string id = Convert.ToString(
+                    row.Cells["ID"].Value).ToLower();
 
-                string title =
-                    row.Cells["Title"].Value.ToString().ToLower();
+                string title = Convert.ToString(
+                    row.Cells["Title"].Value).ToLower();
 
-                string message =
-                    row.Cells["Message"].Value.ToString().ToLower();
+                string message = Convert.ToString(
+                    row.Cells["Message"].Value).ToLower();
 
-                string recipient =
-                    row.Cells["Recipient"].Value.ToString().ToLower();
+                string recipient = Convert.ToString(
+                    row.Cells["Recipient"].Value).ToLower();
 
-                string rowType =
-                    row.Cells["Type"].Value.ToString();
+                string rowType = Convert.ToString(
+                    row.Cells["Type"].Value);
 
                 bool matchesSearch =
                     id.Contains(search) ||
@@ -267,7 +288,7 @@ namespace UniComplainManagement.Forms.Admin
             }
         }
 
-        // Reset filters
+        // Reset Filters
         private void ResetFilters()
         {
             txtSearch.Clear();
@@ -275,46 +296,106 @@ namespace UniComplainManagement.Forms.Admin
             ApplyFilters();
         }
 
-        // Send notification
+        // Send Notification
         private void SendNotification()
         {
             using (Form dialog = CreateNotificationDialog())
             {
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
-                    Panel panel = (Panel)dialog.Controls["contentPanel"];
+                    try
+                    {
+                        Panel panel =
+                            (Panel)dialog.Controls["contentPanel"];
 
-                    string id = "NOT-" +
-                        DateTime.Now.ToString("yyyyMMddHHmmss");
+                        string title =
+                            panel.Controls["txtTitle"].Text.Trim();
 
-                    string title =
-                        panel.Controls["txtTitle"].Text.Trim();
+                        string message =
+                            panel.Controls["txtMessage"].Text.Trim();
 
-                    string message =
-                        panel.Controls["txtMessage"].Text.Trim();
+                        string type =
+                            ((ComboBox)panel.Controls["cmbType"]).Text;
 
-                    string type =
-                        panel.Controls["cmbType"].Text;
+                        string recipient =
+                            ((ComboBox)panel.Controls["cmbRecipient"]).Text;
 
-                    string recipient =
-                        panel.Controls["cmbRecipient"].Text;
+                        string safeTitle = Safe(title);
+                        string safeMessage = Safe(message);
+                        string safeType = Safe(type);
+                        string safeRecipient = Safe(recipient);
 
-                    string date =
-                        DateTime.Now.ToString("dd-MMM-yyyy");
+                        string query;
 
-                    grid.Rows.Add(
-                        id, title, message, type, recipient, date);
+                        if (recipient == "All Students")
+                        {
+                            query =
+                                "INSERT INTO Notifications " +
+                                "(StudentID, Title, Message, NotificationType, " +
+                                "IsForAllStudents, IsRead, CreatedAt) " +
 
-                    MessageBox.Show(
-                        "Notification added successfully.",
-                        "Success",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information);
+                                "VALUES (NULL, '" + safeTitle + "', '" +
+                                safeMessage + "', '" + safeType +
+                                "', 1, 0, GETDATE())";
+                        }
+                        else
+                        {
+                            query =
+                                "INSERT INTO Notifications " +
+                                "(StudentID, Title, Message, NotificationType, " +
+                                "IsForAllStudents, IsRead, CreatedAt) " +
+
+                                "SELECT StudentID, '" + safeTitle + "', '" +
+                                safeMessage + "', '" + safeType +
+                                "', 0, 0, GETDATE() " +
+
+                                "FROM Students " +
+                                "WHERE RegistrationNumber = '" +
+                                safeRecipient + "'";
+                        }
+
+                        using (SqlConnection con =
+                            DBConnection.GetConnection())
+                        {
+                            con.Open();
+
+                            using (SqlCommand cmd =
+                                new SqlCommand(query, con))
+                            {
+                                int result = cmd.ExecuteNonQuery();
+
+                                if (result == 0)
+                                {
+                                    MessageBox.Show(
+                                        "Notification was not saved. " +
+                                        "Please check the selected student.");
+
+                                    return;
+                                }
+                            }
+                        }
+
+                        MessageBox.Show(
+                            "Notification sent successfully!",
+                            "Success",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+
+                        LoadNotifications();
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(
+                            "Unable to send notification.\n\n" + ex.Message,
+                            "Database Error",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Error);
+                    }
                 }
             }
         }
 
-        // Create notification dialog
+        // Create Notification Dialog
         private Form CreateNotificationDialog()
         {
             Form dialog = new Form();
@@ -339,25 +420,30 @@ namespace UniComplainManagement.Forms.Admin
             dialog.Controls.Add(contentPanel);
 
             // Title
-            AddDialogLabel(contentPanel, "Notification Title", 25, 20);
+            AddDialogLabel(
+                contentPanel, "Notification Title", 25, 20);
 
             AddTextBox(
                 contentPanel, "txtTitle", "", 25, 45);
 
             // Message
-            AddDialogLabel(contentPanel, "Message", 25, 100);
+            AddDialogLabel(
+                contentPanel, "Message", 25, 100);
 
             TextBox txtMessage = new TextBox();
             txtMessage.Name = "txtMessage";
             txtMessage.Location = new Point(25, 125);
             txtMessage.Size = new Size(360, 100);
             txtMessage.Multiline = true;
+            txtMessage.MaxLength = 4000;
             txtMessage.ScrollBars = ScrollBars.Vertical;
             txtMessage.Font = new Font("Segoe UI", 10);
+
             contentPanel.Controls.Add(txtMessage);
 
             // Type
-            AddDialogLabel(contentPanel, "Notification Type", 25, 245);
+            AddDialogLabel(
+                contentPanel, "Notification Type", 25, 245);
 
             ComboBox cmbType = new ComboBox();
             cmbType.Name = "cmbType";
@@ -377,7 +463,8 @@ namespace UniComplainManagement.Forms.Admin
             contentPanel.Controls.Add(cmbType);
 
             // Recipient
-            AddDialogLabel(contentPanel, "Recipient", 25, 320);
+            AddDialogLabel(
+                contentPanel, "Recipient", 25, 320);
 
             ComboBox cmbRecipient = new ComboBox();
             cmbRecipient.Name = "cmbRecipient";
@@ -385,35 +472,39 @@ namespace UniComplainManagement.Forms.Admin
             cmbRecipient.Size = new Size(360, 30);
             cmbRecipient.DropDownStyle = ComboBoxStyle.DropDownList;
 
-            cmbRecipient.Items.AddRange(new object[]
-            {
-                "All Students",
-                "STU-001",
-                "STU-002",
-                "STU-003",
-                "STU-004",
-                "STU-005"
-            });
-
-            cmbRecipient.SelectedIndex = 0;
             contentPanel.Controls.Add(cmbRecipient);
 
-            // Save button
+            // Load Actual Students
+            LoadStudentRecipients(cmbRecipient);
+
+            // Save Button
             Button btnSave = CreateButton("Send", teal);
             btnSave.Location = new Point(25, 405);
             btnSave.Size = new Size(150, 38);
 
             btnSave.Click += (s, e) =>
             {
-                string title =
+                string notificationTitle =
                     contentPanel.Controls["txtTitle"].Text.Trim();
 
-                string message =
+                string notificationMessage =
                     contentPanel.Controls["txtMessage"].Text.Trim();
 
-                if (title == "" || message == "")
+                if (string.IsNullOrWhiteSpace(notificationTitle))
                 {
-                    MessageBox.Show("Please enter a title and message.");
+                    MessageBox.Show("Please enter a notification title.");
+                    return;
+                }
+
+                if (string.IsNullOrWhiteSpace(notificationMessage))
+                {
+                    MessageBox.Show("Please enter a notification message.");
+                    return;
+                }
+
+                if (cmbRecipient.SelectedIndex == -1)
+                {
+                    MessageBox.Show("Please select a recipient.");
                     return;
                 }
 
@@ -423,7 +514,7 @@ namespace UniComplainManagement.Forms.Admin
 
             contentPanel.Controls.Add(btnSave);
 
-            // Cancel button
+            // Cancel Button
             Button btnCancel = CreateButton(
                 "Cancel", Color.FromArgb(100, 116, 139));
 
@@ -438,7 +529,48 @@ namespace UniComplainManagement.Forms.Admin
             return dialog;
         }
 
-        // View notification details
+        // Load Actual Student Registration Numbers
+        private void LoadStudentRecipients(ComboBox cmbRecipient)
+        {
+            cmbRecipient.Items.Clear();
+
+            cmbRecipient.Items.Add("All Students");
+
+            try
+            {
+                string query =
+                    "SELECT RegistrationNumber " +
+                    "FROM Students " +
+                    "ORDER BY RegistrationNumber";
+
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            cmbRecipient.Items.Add(
+                                reader["RegistrationNumber"].ToString());
+                        }
+                    }
+                }
+
+                cmbRecipient.SelectedIndex = 0;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load student recipients.\n\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        // View Notification Details
         private void ViewNotification()
         {
             if (grid.SelectedRows.Count == 0)
@@ -464,7 +596,7 @@ namespace UniComplainManagement.Forms.Admin
                 MessageBoxIcon.Information);
         }
 
-        // Delete notification
+        // Delete Notification From Database
         private void DeleteNotification()
         {
             if (grid.SelectedRows.Count == 0)
@@ -473,21 +605,67 @@ namespace UniComplainManagement.Forms.Admin
                 return;
             }
 
+            int notificationId = Convert.ToInt32(
+                grid.SelectedRows[0].Cells["ID"].Value);
+
             DialogResult result = MessageBox.Show(
                 "Are you sure you want to delete this notification?",
                 "Confirm Delete",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning);
 
-            if (result == DialogResult.Yes)
-            {
-                grid.Rows.RemoveAt(grid.SelectedRows[0].Index);
+            if (result != DialogResult.Yes)
+                return;
 
-                MessageBox.Show("Notification deleted successfully.");
+            try
+            {
+                string query =
+                    "DELETE FROM Notifications " +
+                    "WHERE NotificationID = " + notificationId;
+
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        int rows = cmd.ExecuteNonQuery();
+
+                        if (rows > 0)
+                        {
+                            MessageBox.Show(
+                                "Notification deleted successfully.",
+                                "Success",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Information);
+
+                            LoadNotifications();
+                        }
+                        else
+                        {
+                            MessageBox.Show(
+                                "Notification was not found.");
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to delete notification.\n\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
         }
 
-        // Add label
+        // Escape Apostrophes
+        private string Safe(string value)
+        {
+            return value.Replace("'", "''");
+        }
+
+        // Add Dialog Label
         private void AddDialogLabel(
             Panel panel,
             string text,
@@ -505,7 +683,7 @@ namespace UniComplainManagement.Forms.Admin
             panel.Controls.Add(label);
         }
 
-        // Add textbox
+        // Add Dialog TextBox
         private TextBox AddTextBox(
             Panel panel,
             string name,

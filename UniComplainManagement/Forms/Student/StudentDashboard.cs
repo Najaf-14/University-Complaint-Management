@@ -1,7 +1,10 @@
 ﻿
 using System;
+using System.Data;
+using System.Data.SqlClient;
 using System.Drawing;
 using System.Windows.Forms;
+using UniComplainManagement;
 
 namespace UniComplainManagement.Forms.Student
 {
@@ -9,11 +12,17 @@ namespace UniComplainManagement.Forms.Student
     {
         private string currentStudentId;
 
-        // Theme Colors
         private Color navy = Color.FromArgb(23, 59, 99);
         private Color teal = Color.FromArgb(13, 148, 136);
         private Color background = Color.FromArgb(244, 248, 252);
         private Color gray = Color.FromArgb(100, 116, 139);
+
+        private Label lblTotal;
+        private Label lblPending;
+        private Label lblInProgress;
+        private Label lblResolved;
+
+        private DataGridView grid;
 
         public StudentDashboard() : this("Student")
         {
@@ -26,11 +35,12 @@ namespace UniComplainManagement.Forms.Student
             currentStudentId = studentId;
 
             BuildDashboard();
+
+            LoadDashboardData();
         }
 
         private void BuildDashboard()
         {
-            // Form Settings
             this.Text = "University Complaint & HelpDesk";
             this.Size = new Size(1200, 750);
             this.MinimumSize = new Size(1050, 650);
@@ -62,7 +72,7 @@ namespace UniComplainManagement.Forms.Student
 
             mainLayout.Controls.Add(sidebar, 0, 0);
 
-            // Main Content Area
+            // Main Content
             Panel mainPanel = new Panel();
             mainPanel.Dock = DockStyle.Fill;
             mainPanel.BackColor = background;
@@ -95,16 +105,16 @@ namespace UniComplainManagement.Forms.Student
             menuTitle.AutoSize = true;
             sidebar.Controls.Add(menuTitle);
 
-            // Navigation Buttons
+            // Navigation
             AddMenuButton(sidebar, "Dashboard", 205, true);
             AddMenuButton(sidebar, "Submit Complaint", 260, false);
             AddMenuButton(sidebar, "My Complaints", 315, false);
+            AddMenuButton(sidebar, "Notifications", 370, false);
             AddMenuButton(sidebar, "Feedback & Rating", 425, false);
             AddMenuButton(sidebar, "Complaint History", 480, false);
-            AddMenuButton(sidebar, "Notifications", 370, false);
             AddMenuButton(sidebar, "My Profile", 535, false);
 
-            // Logout Button
+            // Logout
             Button logout = new Button();
             logout.Text = "Logout";
             logout.Size = new Size(190, 45);
@@ -169,6 +179,7 @@ namespace UniComplainManagement.Forms.Student
             content.AutoScroll = true;
             content.BackColor = background;
 
+            // Add content first, header second
             mainPanel.Controls.Add(content);
             mainPanel.Controls.Add(header);
 
@@ -211,16 +222,20 @@ namespace UniComplainManagement.Forms.Student
             content.Controls.Add(submit);
 
             // Statistics Cards
-            AddStatCard(content, "Total Complaints", "12",
+            lblTotal = AddStatCard(
+                content, "Total Complaints", "0",
                 Color.FromArgb(35, 110, 180), 30);
 
-            AddStatCard(content, "Pending", "4",
+            lblPending = AddStatCard(
+                content, "Pending", "0",
                 Color.FromArgb(220, 155, 45), 245);
 
-            AddStatCard(content, "In Progress", "1",
+            lblInProgress = AddStatCard(
+                content, "In Progress", "0",
                 Color.FromArgb(115, 85, 180), 460);
 
-            AddStatCard(content, "Resolved", "7",
+            lblResolved = AddStatCard(
+                content, "Resolved", "0",
                 Color.FromArgb(45, 155, 100), 675);
 
             // Recent Complaints Heading
@@ -232,8 +247,8 @@ namespace UniComplainManagement.Forms.Student
             recentTitle.AutoSize = true;
             content.Controls.Add(recentTitle);
 
-            // Complaints Table
-            DataGridView grid = new DataGridView();
+            // Complaints Grid
+            grid = new DataGridView();
 
             grid.Location = new Point(30, 330);
             grid.Size = new Size(850, 250);
@@ -245,6 +260,7 @@ namespace UniComplainManagement.Forms.Student
             grid.AllowUserToAddRows = false;
             grid.AllowUserToDeleteRows = false;
             grid.RowHeadersVisible = false;
+            grid.AutoGenerateColumns = false;
 
             grid.AutoSizeColumnsMode =
                 DataGridViewAutoSizeColumnsMode.Fill;
@@ -252,7 +268,8 @@ namespace UniComplainManagement.Forms.Student
             grid.SelectionMode =
                 DataGridViewSelectionMode.FullRowSelect;
 
-            // Table Header Style
+            grid.MultiSelect = false;
+
             grid.EnableHeadersVisualStyles = false;
 
             grid.ColumnHeadersDefaultCellStyle.BackColor =
@@ -263,7 +280,6 @@ namespace UniComplainManagement.Forms.Student
             grid.ColumnHeadersDefaultCellStyle.Font =
                 new Font("Segoe UI", 10, FontStyle.Bold);
 
-            // Table Row Style
             grid.DefaultCellStyle.Font =
                 new Font("Segoe UI", 9.5f);
 
@@ -274,59 +290,71 @@ namespace UniComplainManagement.Forms.Student
 
             grid.RowTemplate.Height = 38;
 
-            // Columns
-            grid.Columns.Add("ID", "Complaint ID");
-            grid.Columns.Add("Title", "Complaint Title");
-            grid.Columns.Add("Category", "Category");
-            grid.Columns.Add("Date", "Date");
-            grid.Columns.Add("Status", "Status");
+            // Grid Columns
+            grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "ID",
+                HeaderText = "Complaint ID",
+                DataPropertyName = "ComplaintCode"
+            });
 
-            // Sample Data
-            grid.Rows.Add(
-                "CMP-001", "Internet Issue",
-                "IT & Networking", "20-Nov-2026", "Pending");
+            grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "Title",
+                HeaderText = "Complaint Title",
+                DataPropertyName = "Title"
+            });
 
-            grid.Rows.Add(
-                "CMP-002", "Fee Correction",
-                "Finance", "19-Nov-2026", "In Progress");
+            grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "Category",
+                HeaderText = "Category",
+                DataPropertyName = "Category"
+            });
 
-            grid.Rows.Add(
-                "CMP-003", "ID Card Issue",
-                "Administration", "18-Nov-2026", "Pending");
+            grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "Date",
+                HeaderText = "Date",
+                DataPropertyName = "ComplaintDate"
+            });
 
-            grid.Rows.Add(
-                "CMP-004", "Library Issue",
-                "Library & Labs", "17-Nov-2026", "Resolved");
+            grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "Status",
+                HeaderText = "Status",
+                DataPropertyName = "Status"
+            });
 
-            // Double-click row to view details
-
-            // Double-click row to view details
             grid.CellDoubleClick += (s, e) =>
             {
                 if (e.RowIndex >= 0)
                 {
                     DataGridViewRow row = grid.Rows[e.RowIndex];
 
-                    string id = row.Cells["ID"].Value.ToString();
-                    string title = row.Cells["Title"].Value.ToString();
-                    string category = row.Cells["Category"].Value.ToString();
-                    string date = row.Cells["Date"].Value.ToString();
-                    string status = row.Cells["Status"].Value.ToString();
+                    string id = Convert.ToString(
+                        row.Cells["ID"].Value);
+
+                    string title = Convert.ToString(
+                        row.Cells["Title"].Value);
+
+                    string category = Convert.ToString(
+                        row.Cells["Category"].Value);
+
+                    string date = Convert.ToString(
+                        row.Cells["Date"].Value);
+
+                    string status = Convert.ToString(
+                        row.Cells["Status"].Value);
 
                     OpenForm(new ComplaintDetails(
-                        id,
-                        title,
-                        category,
-                        date,
-                        status
-                    ));
+                        id, title, category, date, status));
                 }
             };
 
-
             content.Controls.Add(grid);
 
-            // Keep Submit Button and Table Aligned
+            // Responsive Alignment
             content.Resize += (s, e) =>
             {
                 int rightEdge = Math.Max(
@@ -339,16 +367,117 @@ namespace UniComplainManagement.Forms.Student
             };
         }
 
+        // Load Real Dashboard Data
+        private void LoadDashboardData()
+        {
+            if (string.IsNullOrWhiteSpace(currentStudentId) ||
+                currentStudentId == "Student")
+            {
+                return;
+            }
+
+            try
+            {
+                string safeStudentId =
+                    currentStudentId.Replace("'", "''");
+
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    // Load Statistics
+                    string statsQuery =
+                        "SELECT " +
+                        "COUNT(*) AS TotalComplaints, " +
+
+                        "COALESCE(SUM(CASE " +
+                        "WHEN Status = 'Pending' THEN 1 ELSE 0 END), 0) " +
+                        "AS PendingComplaints, " +
+
+                        "COALESCE(SUM(CASE " +
+                        "WHEN Status = 'In Progress' THEN 1 ELSE 0 END), 0) " +
+                        "AS InProgressComplaints, " +
+
+                        "COALESCE(SUM(CASE " +
+                        "WHEN Status = 'Resolved' THEN 1 ELSE 0 END), 0) " +
+                        "AS ResolvedComplaints " +
+
+                        "FROM Complaints " +
+                        "WHERE StudentID = (" +
+                        "SELECT StudentID FROM Students " +
+                        "WHERE RegistrationNumber = '" +
+                        safeStudentId + "')";
+
+                    using (SqlCommand cmd =
+                        new SqlCommand(statsQuery, con))
+                    {
+                        using (SqlDataReader reader = cmd.ExecuteReader())
+                        {
+                            if (reader.Read())
+                            {
+                                lblTotal.Text =
+                                    reader["TotalComplaints"].ToString();
+
+                                lblPending.Text =
+                                    reader["PendingComplaints"].ToString();
+
+                                lblInProgress.Text =
+                                    reader["InProgressComplaints"].ToString();
+
+                                lblResolved.Text =
+                                    reader["ResolvedComplaints"].ToString();
+                            }
+                        }
+                    }
+
+                    // Load Recent Complaints
+                    string complaintsQuery =
+                        "SELECT TOP 10 " +
+                        "ComplaintCode, Title, Category, " +
+                        "CONVERT(VARCHAR(11), SubmittedAt, 106) " +
+                        "AS ComplaintDate, Status " +
+                        "FROM Complaints " +
+                        "WHERE StudentID = (" +
+                        "SELECT StudentID FROM Students " +
+                        "WHERE RegistrationNumber = '" +
+                        safeStudentId + "') " +
+                        "ORDER BY SubmittedAt DESC";
+
+                    using (SqlDataAdapter adapter =
+                        new SqlDataAdapter(complaintsQuery, con))
+                    {
+                        DataTable dt = new DataTable();
+
+                        adapter.Fill(dt);
+
+                        grid.DataSource = dt;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load dashboard data.\n\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
         // Open Child Forms
         private void OpenForm(Form form)
         {
-            form.FormClosed += (s, e) => this.Show();
+            form.FormClosed += (s, e) =>
+            {
+                this.Show();
+                LoadDashboardData();
+            };
 
             form.Show();
             this.Hide();
         }
 
-        // Navigation Button Method
+        // Navigation Button
         private void AddMenuButton(
             Panel sidebar, string text, int y, bool active)
         {
@@ -419,8 +548,8 @@ namespace UniComplainManagement.Forms.Student
             sidebar.Controls.Add(btn);
         }
 
-        // Statistics Card Method
-        private void AddStatCard(
+        // Statistics Card
+        private Label AddStatCard(
             Panel parent, string title, string value,
             Color accent, int x)
         {
@@ -448,6 +577,8 @@ namespace UniComplainManagement.Forms.Student
             card.Controls.Add(number);
 
             parent.Controls.Add(card);
+
+            return number;
         }
     }
 }

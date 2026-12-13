@@ -1,7 +1,9 @@
 ﻿
 using System;
+using System.Data.SqlClient;
 using System.Drawing;
 using System.Windows.Forms;
+using UniComplainManagement;
 
 namespace UniComplainManagement.Forms.Admin
 {
@@ -22,6 +24,7 @@ namespace UniComplainManagement.Forms.Admin
             LoadFeedback();
         }
 
+        // Build Form
         private void BuildForm()
         {
             this.Text = "Manage Feedback";
@@ -51,7 +54,7 @@ namespace UniComplainManagement.Forms.Admin
             btnBack.Click += (s, e) => this.Close();
             header.Controls.Add(btnBack);
 
-            // Search and filter panel
+            // Search and Filter Panel
             Panel filterPanel = new Panel();
             filterPanel.Location = new Point(25, 100);
             filterPanel.Size = new Size(1135, 105);
@@ -107,8 +110,9 @@ namespace UniComplainManagement.Forms.Admin
             btnReset.Click += (s, e) => ResetFilters();
             filterPanel.Controls.Add(btnReset);
 
-            // Feedback table
+            // Feedback Grid
             grid = new DataGridView();
+
             grid.Location = new Point(25, 225);
             grid.Size = new Size(1135, 390);
             grid.BackgroundColor = Color.White;
@@ -163,7 +167,7 @@ namespace UniComplainManagement.Forms.Admin
             this.Controls.Add(btnDelete);
         }
 
-        // Button design
+        // Button Design
         private Button CreateButton(string text, Color color)
         {
             Button btn = new Button();
@@ -179,33 +183,64 @@ namespace UniComplainManagement.Forms.Admin
             return btn;
         }
 
-        // Load sample feedback
+        // Load Feedback from Database
         private void LoadFeedback()
         {
             grid.Rows.Clear();
 
-            grid.Rows.Add(
-                "FDB-001", "CMP-003", "Usman Malik",
-                "5", "The issue was resolved quickly.", "22-Nov-2026");
+            try
+            {
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
 
-            grid.Rows.Add(
-                "FDB-002", "CMP-005", "Ali Ahmed",
-                "4", "Good response from the support team.", "23-Nov-2026");
+                    string query = @"
+                        SELECT
+                            f.FeedbackID,
+                            f.ComplaintID,
+                            s.FullName,
+                            f.Rating,
+                            f.Comment,
+                            CONVERT(VARCHAR(11), f.SubmittedAt, 106) AS FeedbackDate
+                        FROM Feedback f
+                        INNER JOIN Students s
+                            ON f.StudentID = s.StudentID
+                        INNER JOIN Complaints c
+                            ON f.ComplaintID = c.ComplaintID
+                        ORDER BY f.SubmittedAt DESC";
 
-            grid.Rows.Add(
-                "FDB-003", "CMP-006", "Sara Khan",
-                "3", "The issue took some time to resolve.", "24-Nov-2026");
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            grid.Rows.Add(
+                                reader["FeedbackID"].ToString(),
+                                reader["ComplaintID"].ToString(),
+                                reader["FullName"].ToString(),
+                                reader["Rating"].ToString(),
+                                reader["Comment"] == DBNull.Value
+                                    ? ""
+                                    : reader["Comment"].ToString(),
+                                reader["FeedbackDate"].ToString()
+                            );
+                        }
+                    }
+                }
 
-            grid.Rows.Add(
-                "FDB-004", "CMP-007", "Hassan Ali",
-                "2", "Communication could be improved.", "25-Nov-2026");
-
-            grid.Rows.Add(
-                "FDB-005", "CMP-008", "Ayesha Noor",
-                "5", "Very helpful staff and quick service.", "26-Nov-2026");
+                ApplyFilters();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Error loading feedback:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
-        // Search and rating filter
+        // Search and Rating Filter
         private void ApplyFilters()
         {
             string search = txtSearch.Text.Trim().ToLower();
@@ -214,19 +249,19 @@ namespace UniComplainManagement.Forms.Admin
             foreach (DataGridViewRow row in grid.Rows)
             {
                 string feedbackID =
-                    row.Cells["FeedbackID"].Value.ToString().ToLower();
+                    Convert.ToString(row.Cells["FeedbackID"].Value).ToLower();
 
                 string complaintID =
-                    row.Cells["ComplaintID"].Value.ToString().ToLower();
+                    Convert.ToString(row.Cells["ComplaintID"].Value).ToLower();
 
                 string student =
-                    row.Cells["Student"].Value.ToString().ToLower();
+                    Convert.ToString(row.Cells["Student"].Value).ToLower();
 
                 string comment =
-                    row.Cells["Comment"].Value.ToString().ToLower();
+                    Convert.ToString(row.Cells["Comment"].Value).ToLower();
 
                 string rowRating =
-                    row.Cells["Rating"].Value.ToString();
+                    Convert.ToString(row.Cells["Rating"].Value);
 
                 bool matchesSearch =
                     feedbackID.Contains(search) ||
@@ -243,15 +278,19 @@ namespace UniComplainManagement.Forms.Admin
             }
         }
 
-        // Reset filters
+        // Reset Filters
         private void ResetFilters()
         {
             txtSearch.Clear();
             cmbRating.SelectedIndex = 0;
-            ApplyFilters();
+
+            foreach (DataGridViewRow row in grid.Rows)
+            {
+                row.Visible = true;
+            }
         }
 
-        // View feedback details
+        // View Feedback Details
         private void ViewFeedback()
         {
             if (grid.SelectedRows.Count == 0)
@@ -277,7 +316,7 @@ namespace UniComplainManagement.Forms.Admin
                 MessageBoxIcon.Information);
         }
 
-        // Delete feedback
+        // Delete Feedback from Database
         private void DeleteFeedback()
         {
             if (grid.SelectedRows.Count == 0)
@@ -286,17 +325,56 @@ namespace UniComplainManagement.Forms.Admin
                 return;
             }
 
+            DataGridViewRow row = grid.SelectedRows[0];
+
+            string feedbackID =
+                row.Cells["FeedbackID"].Value.ToString();
+
             DialogResult result = MessageBox.Show(
                 "Are you sure you want to delete this feedback?",
                 "Confirm Delete",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning);
 
-            if (result == DialogResult.Yes)
-            {
-                grid.Rows.RemoveAt(grid.SelectedRows[0].Index);
+            if (result != DialogResult.Yes)
+                return;
 
-                MessageBox.Show("Feedback deleted successfully.");
+            try
+            {
+                using (SqlConnection con = DBConnection.GetConnection())
+                {
+                    con.Open();
+
+                    string query =
+                        "DELETE FROM Feedback WHERE FeedbackID = " +
+                        feedbackID;
+
+                    using (SqlCommand cmd = new SqlCommand(query, con))
+                    {
+                        int rowsAffected = cmd.ExecuteNonQuery();
+
+                        if (rowsAffected > 0)
+                        {
+                            MessageBox.Show(
+                                "Feedback deleted successfully.");
+
+                            LoadFeedback();
+                        }
+                        else
+                        {
+                            MessageBox.Show(
+                                "Feedback record was not found.");
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Error deleting feedback:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
         }
     }

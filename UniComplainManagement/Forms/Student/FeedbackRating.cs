@@ -41,11 +41,12 @@ namespace UniComplainManagement.Forms.Student
             this.BackColor = light;
             this.Font = new Font("Segoe UI", 10);
 
-            // Header Panel (explicitly positioned at top)
             Panel header = new Panel();
             header.Location = new Point(0, 0);
             header.Size = new Size(this.ClientSize.Width, 110);
-            header.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            header.Anchor = AnchorStyles.Top |
+                            AnchorStyles.Left |
+                            AnchorStyles.Right;
             header.BackColor = Color.White;
 
             Label heading = new Label();
@@ -66,16 +67,20 @@ namespace UniComplainManagement.Forms.Student
 
             this.Controls.Add(header);
 
-            // Main Panel (explicitly positioned below header)
             mainPanel = new Panel();
             mainPanel.Location = new Point(0, 110);
-            mainPanel.Size = new Size(this.ClientSize.Width, this.ClientSize.Height - 110);
-            mainPanel.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-            mainPanel.BackColor = light;
+            mainPanel.Size = new Size(
+                this.ClientSize.Width,
+                this.ClientSize.Height - 110);
 
+            mainPanel.Anchor = AnchorStyles.Top |
+                               AnchorStyles.Bottom |
+                               AnchorStyles.Left |
+                               AnchorStyles.Right;
+
+            mainPanel.BackColor = light;
             this.Controls.Add(mainPanel);
 
-            // Complaint Selection
             Label lblComplaint = new Label();
             lblComplaint.Text = "Select Resolved Complaint";
             lblComplaint.Location = new Point(30, 25);
@@ -94,7 +99,6 @@ namespace UniComplainManagement.Forms.Student
             cmbComplaint.Enabled = true;
             mainPanel.Controls.Add(cmbComplaint);
 
-            // Rating Title
             Label lblRateTitle = new Label();
             lblRateTitle.Text = "Rate Our Complaint Resolution";
             lblRateTitle.Location = new Point(30, 115);
@@ -103,7 +107,6 @@ namespace UniComplainManagement.Forms.Student
             lblRateTitle.Font = new Font("Segoe UI", 10, FontStyle.Bold);
             mainPanel.Controls.Add(lblRateTitle);
 
-            // Star Buttons
             for (int i = 1; i <= 5; i++)
             {
                 int rating = i;
@@ -112,7 +115,8 @@ namespace UniComplainManagement.Forms.Student
                 star.Text = "★";
                 star.Font = new Font("Segoe UI Symbol", 22);
                 star.Size = new Size(55, 55);
-                star.Location = new Point(30 + ((i - 1) * 65), 148);
+                star.Location = new Point(
+                    30 + ((i - 1) * 65), 148);
 
                 star.FlatStyle = FlatStyle.Flat;
                 star.FlatAppearance.BorderSize = 0;
@@ -130,7 +134,6 @@ namespace UniComplainManagement.Forms.Student
                 mainPanel.Controls.Add(star);
             }
 
-            // Rating Text
             lblRating = new Label();
             lblRating.Text = "Select your rating";
             lblRating.Location = new Point(30, 212);
@@ -138,7 +141,6 @@ namespace UniComplainManagement.Forms.Student
             lblRating.ForeColor = gray;
             mainPanel.Controls.Add(lblRating);
 
-            // Feedback Label
             Label lblFeedback = new Label();
             lblFeedback.Text = "Your Comments";
             lblFeedback.Location = new Point(30, 260);
@@ -147,7 +149,6 @@ namespace UniComplainManagement.Forms.Student
             lblFeedback.Font = new Font("Segoe UI", 10, FontStyle.Bold);
             mainPanel.Controls.Add(lblFeedback);
 
-            // Feedback TextBox
             txtFeedback = new TextBox();
             txtFeedback.Location = new Point(30, 295);
             txtFeedback.Size = new Size(650, 100);
@@ -157,7 +158,6 @@ namespace UniComplainManagement.Forms.Student
             txtFeedback.ScrollBars = ScrollBars.Vertical;
             mainPanel.Controls.Add(txtFeedback);
 
-            // Submit Button
             Button btnSubmit = new Button();
             btnSubmit.Text = "Submit Feedback";
             btnSubmit.Location = new Point(30, 425);
@@ -170,7 +170,6 @@ namespace UniComplainManagement.Forms.Student
             btnSubmit.Click += BtnSubmit_Click;
             mainPanel.Controls.Add(btnSubmit);
 
-            // Back Button
             Button btnBack = new Button();
             btnBack.Text = "Back to Dashboard";
             btnBack.Location = new Point(215, 425);
@@ -180,7 +179,9 @@ namespace UniComplainManagement.Forms.Student
             btnBack.FlatStyle = FlatStyle.Flat;
             btnBack.FlatAppearance.BorderSize = 0;
             btnBack.Cursor = Cursors.Hand;
+
             btnBack.Click += (s, e) => this.Close();
+
             mainPanel.Controls.Add(btnBack);
         }
 
@@ -194,12 +195,15 @@ namespace UniComplainManagement.Forms.Student
 
             try
             {
+                string safeStudentId = currentStudentId.Trim()
+                    .Replace("'", "''");
+
                 string query =
                     "SELECT c.ComplaintID, " +
                     "c.ComplaintCode + ' - ' + c.Title AS ComplaintDisplay " +
                     "FROM Complaints c " +
                     "INNER JOIN Students s ON c.StudentID = s.StudentID " +
-                    "WHERE s.RegistrationNumber = @StudentId " +
+                    "WHERE s.RegistrationNumber = '" + safeStudentId + "' " +
                     "AND c.Status = 'Resolved' " +
                     "AND NOT EXISTS (" +
                         "SELECT 1 FROM Feedback f " +
@@ -210,8 +214,6 @@ namespace UniComplainManagement.Forms.Student
                 using (SqlConnection con = DBConnection.GetConnection())
                 using (SqlCommand cmd = new SqlCommand(query, con))
                 {
-                    cmd.Parameters.Add("@StudentId", SqlDbType.VarChar, 50).Value = currentStudentId.Trim();
-
                     con.Open();
 
                     using (SqlDataAdapter adapter = new SqlDataAdapter(cmd))
@@ -233,6 +235,7 @@ namespace UniComplainManagement.Forms.Student
                         else
                         {
                             cmbComplaint.Enabled = false;
+
                             MessageBox.Show(
                                 "You have no resolved complaints available for feedback.",
                                 "Feedback",
@@ -261,6 +264,7 @@ namespace UniComplainManagement.Forms.Student
                 if (control is Button && control.Tag != null)
                 {
                     int rating = Convert.ToInt32(control.Tag);
+
                     control.ForeColor = rating <= selectedRating
                         ? Color.FromArgb(245, 166, 35)
                         : Color.Silver;
@@ -304,22 +308,30 @@ namespace UniComplainManagement.Forms.Student
 
             try
             {
-                int complaintDatabaseId = Convert.ToInt32(cmbComplaint.SelectedValue);
+                int complaintDatabaseId =
+                    Convert.ToInt32(cmbComplaint.SelectedValue);
+
                 int rating = selectedRating;
+
                 string feedbackText = txtFeedback.Text.Trim();
+
+                string safeStudentId = currentStudentId.Trim()
+                    .Replace("'", "''");
+
+                string safeFeedback = feedbackText.Replace("'", "''");
 
                 string query =
                     "INSERT INTO Feedback " +
                     "(ComplaintID, StudentID, Rating, Comment) " +
                     "SELECT " +
-                    "@ComplaintId, " +
+                    complaintDatabaseId + ", " +
                     "s.StudentID, " +
-                    "@Rating, " +
-                    "@Comment " +
+                    rating + ", " +
+                    "N'" + safeFeedback + "' " +
                     "FROM Students s " +
                     "INNER JOIN Complaints c ON c.StudentID = s.StudentID " +
-                    "WHERE s.RegistrationNumber = @StudentId " +
-                    "AND c.ComplaintID = @ComplaintId " +
+                    "WHERE s.RegistrationNumber = '" + safeStudentId + "' " +
+                    "AND c.ComplaintID = " + complaintDatabaseId + " " +
                     "AND c.Status = 'Resolved' " +
                     "AND NOT EXISTS (" +
                         "SELECT 1 FROM Feedback f " +
@@ -329,12 +341,8 @@ namespace UniComplainManagement.Forms.Student
                 using (SqlConnection con = DBConnection.GetConnection())
                 using (SqlCommand cmd = new SqlCommand(query, con))
                 {
-                    cmd.Parameters.Add("@ComplaintId", SqlDbType.Int).Value = complaintDatabaseId;
-                    cmd.Parameters.Add("@StudentId", SqlDbType.VarChar, 50).Value = currentStudentId.Trim();
-                    cmd.Parameters.Add("@Rating", SqlDbType.Int).Value = rating;
-                    cmd.Parameters.Add("@Comment", SqlDbType.NVarChar, 1000).Value = feedbackText;
-
                     con.Open();
+
                     int result = cmd.ExecuteNonQuery();
 
                     if (result == 0)
